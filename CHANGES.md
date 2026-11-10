@@ -59,3 +59,62 @@ spaCy can't load, so the `click` problem can't come back unnoticed.
 
 ---
 
+## Step 2: Admin key for destructive endpoints, cooldown on job fetching (2026-11-10)
+
+### Why
+
+Anyone on the internet could call these on the live API (all confirmed by
+tests that failed on the old code):
+
+| Endpoint | Problem |
+|---|---|
+| `DELETE /jobs/clear` | deletes **every job and every shortlist** with one request, no login |
+| `GET /match/debug/self-check` | shows server tracebacks (file paths, library versions) to anyone |
+| `POST /jobs/fetch` (the "Fetch more jobs" button) | anyone could call it in a loop, making the server scrape LinkedIn non-stop: a quick way to get the server's IP blocked |
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/security.py` | **New.** `require_admin`: the `X-Admin-Key` header must equal the `ADMIN_KEY` env var (constant-time compare). If `ADMIN_KEY` isn't set, admin endpoints are switched off |
+| `backend/app/config.py` | `ADMIN_KEY` and `FETCH_COOLDOWN_MINUTES` (default 30) |
+| `backend/app/routers/jobs.py` | `DELETE /jobs/clear` requires the admin key. `POST /jobs/fetch`: visitors get one fetch per cooldown (HTTP 429 with "try again in N minute(s)"); the admin key skips the wait. A bad `source` is rejected before the cooldown starts |
+| `backend/app/routers/match.py` | `/match/debug/self-check` requires the admin key |
+| `frontend/src/components/JobFeed.jsx` | A failed fetch (e.g. the 429) now shows as a red banner above the matches. Before, the whole list was replaced by an error box |
+| `backend/.env.example`, `render.yaml` | `ADMIN_KEY` (Render generates a random value) and `FETCH_COOLDOWN_MINUTES` |
+| `backend/tests/test_admin.py` | **New.** 9 tests |
+
+**After deploying:** in Render → Environment, set `ADMIN_KEY` to a long
+random value (`python -c "import secrets; print(secrets.token_urlsafe(32))"`).
+Admin calls then look like:
+```bash
+curl -X DELETE https://jobmatch-bd.onrender.com/jobs/clear -H "X-Admin-Key: <key>"
+```
+
+### Tested
+
+- **Before the fix** (the new tests run against the original code): 6 of the
+  9 fail. `/jobs/clear` deleted all 16 jobs without a key, the self-check
+  answered 200, and a second fetch straight away was allowed. The other 3
+  check things that should still work (the admin can clear, the admin can
+  fetch, a bad source gets 400).
+- **After:** all 29 tests pass. A missing, wrong, padded (`"key "`) or
+  wrong-case key, or the key sent twice, all get 403.
+- **Bug found by trying to break it:** an admin key header containing a
+  non-ASCII byte (`\xe9`) crashed the server with HTTP 500, because
+  `secrets.compare_digest` raises on non-ASCII `str`. Fixed by comparing
+  bytes. A test now covers it.
+
+### Learn
+
+- **Every endpoint is public.** Hiding a button in the UI doesn't protect an
+  API; anyone can call it with `curl`. Protection has to be on the server.
+- **"Off unless configured" is the safe default.** If someone forgets to set
+  `ADMIN_KEY`, the admin endpoints stay locked instead of open.
+- **Compare secrets in constant time** (`secrets.compare_digest`), so the
+  response time doesn't reveal how much of a guess was right.
+- **Rate-limit anything that costs you.** Scraping or paid APIs triggered by
+  visitors need a limit, even a simple in-memory one.
+
+---
+

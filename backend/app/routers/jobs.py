@@ -1,16 +1,24 @@
 import csv
+import math
+import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.config import FETCH_COOLDOWN_MINUTES
 from app.database import get_db
 from app.fetchers.manager import fetch_and_store
+from app.security import is_admin, require_admin
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
 SEED_CSV_PATH = Path(__file__).resolve().parent.parent / "seed_data" / "jobs_seed.csv"
+
+# When a visitor last triggered POST /jobs/fetch (time.monotonic()). Kept in
+# memory: fine for one server process, resets on restart.
+_last_fetch_at: float | None = None
 
 
 @router.get("", response_model=list[schemas.JobOut])
@@ -94,9 +102,13 @@ async def fetch_jobs(
         description="Which source to fetch from: 'jsearch', 'bdjobs', or omit for all.",
     ),
     db: Session = Depends(get_db),
+    x_admin_key: str = Header(default=""),
 ):
     """
     Fetch real job listings from the internet.
+
+    Visitors can call this once per FETCH_COOLDOWN_MINUTES (HTTP 429 otherwise);
+    the X-Admin-Key header skips the wait.
 
     Sources:
     - **jsearch** — JSearch API (RapidAPI) aggregating Google Jobs,
@@ -113,14 +125,26 @@ async def fetch_jobs(
             detail="source must be 'linkedin', 'jsearch', 'bdjobs', or omitted for all.",
         )
 
+    global _last_fetch_at
+    if not is_admin(x_admin_key):
+        now = time.monotonic()
+        if _last_fetch_at is not None:
+            wait = FETCH_COOLDOWN_MINUTES * 60 - (now - _last_fetch_at)
+            if wait > 0:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Jobs were fetched recently. Try again in {math.ceil(wait / 60)} minute(s).",
+                )
+        _last_fetch_at = now
+
     result = await fetch_and_store(db, source=source)
     return result
 
 
-@router.delete("/clear")
+@router.delete("/clear", dependencies=[Depends(require_admin)])
 def clear_jobs(db: Session = Depends(get_db)):
     """
-    Dev utility: removes all jobs from the database.
+    Admin only (X-Admin-Key header): removes all jobs from the database.
     Useful for re-fetching fresh data.
     """
     count = db.query(models.Job).count()

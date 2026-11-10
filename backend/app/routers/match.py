@@ -9,6 +9,7 @@ from app.config import DEFAULT_MATCH_LIMIT
 from app.database import get_db
 from app.nlp import embeddings
 from app.nlp.matcher import compute_match, profile_full_text
+from app.security import require_admin
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +19,11 @@ router = APIRouter(prefix="/match", tags=["match"])
 # NOTE: this route is declared before /{profile_id} on purpose. FastAPI
 # matches routes in declaration order, and "debug" would otherwise be parsed
 # as a profile_id (and rejected as an invalid integer).
-@router.get("/debug/self-check")
+@router.get("/debug/self-check", dependencies=[Depends(require_admin)])
 def self_check(db: Session = Depends(get_db)):
     """
+    Admin only (X-Admin-Key header): it shows server tracebacks.
+
     Diagnostics for "the Matches page is broken".
 
     Reports counts, embedding-cache state, and — most importantly — the actual

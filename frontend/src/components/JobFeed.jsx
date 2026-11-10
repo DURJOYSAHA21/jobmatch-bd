@@ -56,7 +56,9 @@ export default function JobFeed({ profileId }) {
       // Reload matches to pick up new jobs
       await load();
     } catch (err) {
-      setError(err.message);
+      // Show it above the list (e.g. "try again in 20 minutes") instead of
+      // replacing the matches with an error page.
+      setFetchResult({ status: "error", message: err.message });
     } finally {
       setFetching(false);
     }
@@ -233,6 +235,14 @@ export default function JobFeed({ profileId }) {
 
 
 function FetchResultBanner({ result }) {
+  if (result.status === "error") {
+    return (
+      <div className="bg-coral/5 border border-coral/30 rounded-card px-4 py-3 text-xs text-coral animate-fade-in">
+        {result.message}
+      </div>
+    );
+  }
+
   if (result.status === "no_results") {
     return (
       <div className="bg-surface2/50 border border-line rounded-card px-4 py-3 text-xs text-muted animate-fade-in">

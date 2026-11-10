@@ -88,3 +88,12 @@ SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
 
 # Minimum overall match score (0-100) required to trigger an email alert.
 MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))
+
+# Secret for admin-only endpoints (DELETE /jobs/clear, /match/debug/self-check),
+# sent as the X-Admin-Key header. Empty = those endpoints are switched off.
+ADMIN_KEY = os.getenv("ADMIN_KEY", "")
+
+# Visitors can trigger POST /jobs/fetch (the "Fetch more jobs" button) at most
+# once per this many minutes, so nobody can make the server scrape in a loop.
+# Requests with the admin key skip the wait.
+FETCH_COOLDOWN_MINUTES = int(os.getenv("FETCH_COOLDOWN_MINUTES", "30"))

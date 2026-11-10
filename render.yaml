@@ -16,6 +16,10 @@ services:
         sync: false
       - key: RAPIDAPI_KEY
         sync: false
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: FETCH_COOLDOWN_MINUTES
+        value: "30"
       - key: DEFAULT_MATCH_LIMIT
         value: "20"
       - key: SMTP_HOST
