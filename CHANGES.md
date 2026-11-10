@@ -200,3 +200,38 @@ profile (there were 7 on the live site).
 
 ---
 
+## Step 4: Continuous integration (GitHub Actions) (2026-11-10)
+
+### Why
+
+Tests only help if they run. Before, nothing checked a push before Render and
+Vercel deployed it.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `.github/workflows/ci.yml` | **New.** On every push and pull request: **backend** installs `requirements-dev.txt` on Python 3.11 and runs `pytest`; **frontend** runs `npm ci` and `npm run build` on Node 20 |
+
+The backend job doesn't install PyTorch (the tests fake the embeddings), so
+it takes about a minute instead of several.
+
+### Tested
+
+- `requirements-dev.txt` installed into a brand-new Python 3.11 environment →
+  **43 passed**. The file is complete on its own, and the `click` pin from
+  step 1 works.
+- `npm ci` + `vite build` → builds.
+- The workflow file parses as YAML (2 jobs, push and pull_request triggers).
+  It runs for real on the first push to GitHub; the result shows in the
+  repo's **Actions** tab and as a ✓/✗ next to each commit.
+
+### Learn
+
+- **CI is a second computer with no memory.** If it passes there, the project
+  doesn't depend on something that only exists on your laptop.
+- **Keep CI fast**, or people stop waiting for it. Faking the 1 GB ML model in
+  tests is what makes a one-minute run possible.
+
+---
+
