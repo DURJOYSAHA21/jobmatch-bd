@@ -2,7 +2,7 @@
 
 Usage (from backend/ with venv active):
   set RAPIDAPI_KEY=your_key   # PowerShell: $env:RAPIDAPI_KEY="..."
-  python test_jsearch.py
+  python scripts/check_jsearch.py
 """
 import os
 import sys

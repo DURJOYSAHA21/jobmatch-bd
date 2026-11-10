@@ -13,6 +13,8 @@ psycopg2-binary==2.9.10
 
 # NLP
 spacy==3.8.2
+# spaCy 3.8 imports click, but newer typer versions no longer install it.
+click>=8.1,<9
 sentence-transformers==3.3.1
 pdfplumber==0.11.4
 

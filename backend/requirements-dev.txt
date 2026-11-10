@@ -1,0 +1,17 @@
+# Test dependencies. The tests replace the embedding model with a fake, so
+# they don't need PyTorch or sentence-transformers:
+#   pip install -r requirements-dev.txt
+#   python -m pytest
+fastapi==0.115.6
+sqlalchemy==2.0.36
+pydantic==2.10.3
+python-multipart==0.0.19
+python-dotenv==1.0.1
+httpx==0.28.1
+spacy==3.8.2
+click>=8.1,<9
+pdfplumber==0.11.4
+beautifulsoup4==4.12.3
+lxml==5.3.0
+numpy
+pytest==8.3.4
