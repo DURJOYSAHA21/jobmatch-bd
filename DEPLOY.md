@@ -57,6 +57,8 @@ Tables are created automatically on backend startup.
 | `DATABASE_URL` | Neon connection string |
 | `PYTHON_VERSION` | `3.11.9` (required — Render defaults to a too-new Python) |
 | `CORS_ORIGINS` | `https://YOUR-APP.vercel.app` (set after Vercel deploy, then redeploy) |
+| `ADMIN_KEY` | Long random secret for admin endpoints (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Leave empty and they stay switched off |
+| `FETCH_COOLDOWN_MINUTES` | Optional — minutes between visitor-triggered job fetches (default `30`) |
 | `RAPIDAPI_KEY` | Optional — for live JSearch fetch |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Optional — email alerts |
 
@@ -99,10 +101,27 @@ Alternatively apply the repo root [`render.yaml`](render.yaml) Blueprint and fil
 
 If the browser shows CORS errors, `CORS_ORIGINS` on Render must match the Vercel origin exactly.
 
+Admin-only calls send the key as a header:
+
+```bash
+curl https://YOUR-SERVICE.onrender.com/match/debug/self-check -H "X-Admin-Key: <ADMIN_KEY>"
+curl -X DELETE https://YOUR-SERVICE.onrender.com/jobs/clear -H "X-Admin-Key: <ADMIN_KEY>"
+curl -X POST https://YOUR-SERVICE.onrender.com/jobs/fetch -H "X-Admin-Key: <ADMIN_KEY>"   # skips the cooldown
+```
+
+---
+
+## Upgrading an existing deployment
+
+New database columns are added automatically when the backend starts
+(`_ensure_schema()` in `backend/app/main.py`); there is no separate migration
+step. See [CHANGES.md](CHANGES.md) for what each release needs, e.g. step 2
+needs `ADMIN_KEY` set on Render.
+
 ---
 
 ## Env cheat sheet
 
-**Render (backend):** `DATABASE_URL`, `CORS_ORIGINS`, optional `RAPIDAPI_KEY`, optional SMTP_*  
+**Render (backend):** `DATABASE_URL`, `CORS_ORIGINS`, `PYTHON_VERSION`, `ADMIN_KEY`, optional `FETCH_COOLDOWN_MINUTES`, optional `RAPIDAPI_KEY`, optional SMTP_*  
 
 **Vercel (frontend):** `VITE_API_URL`

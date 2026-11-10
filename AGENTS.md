@@ -1,0 +1,120 @@
+# AGENTS.md
+
+Instructions for AI coding agents (Claude Code, Codex, Cursor, Copilot…) and
+new developers working on this repo. Read [CONTEXT.md](CONTEXT.md) for *what*
+the product is and *why* it's built this way; this file is *how* to work on it.
+
+## Project in one paragraph
+
+JobMatch BD ranks tech jobs in Bangladesh against a job seeker's profile or
+PDF CV and explains every score. **Backend:** FastAPI + SQLAlchemy in
+`backend/`, with the NLP code in `backend/app/nlp/`. **Frontend:** React +
+Vite + Tailwind in `frontend/`. **Production:** Vercel (frontend), Render
+(API), Neon Postgres. **Local:** SQLite.
+
+## Commands
+
+All backend commands run from `backend/` with Python **3.11**, the same as
+Render (`.python-version` is 3.11.9). The pinned spaCy 3.8.2 fails to install
+on the newest Python versions (checked on 3.14).
+
+| Task | Command |
+|---|---|
+| Install (full, with PyTorch) | `pip install -r requirements.txt` |
+| Install (tests only, no PyTorch) | `pip install -r requirements-dev.txt` |
+| Run the API | `uvicorn app.main:app --reload` → <http://localhost:8000/docs> |
+| Load sample jobs | `curl -X POST http://localhost:8000/jobs/seed` |
+| **Run tests** | `python -m pytest` |
+| Frontend dev server | `cd frontend && npm install && npm run dev` → <http://localhost:5173> |
+| Frontend build | `cd frontend && npm run build` |
+
+CI (`.github/workflows/ci.yml`) runs `pytest` and `npm run build` on every push.
+
+## Repo map
+
+```
+backend/app/
+  main.py            app, CORS, startup: _ensure_schema() + model preload thread
+  config.py          every env var (read once at import)
+  security.py        require_admin, require_profile_owner, profile tokens
+  models.py          Job, Profile, Shortlist
+  schemas.py         Pydantic request/response models
+  routers/           profile, jobs, match, shortlist
+  nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
+  fetchers/          linkedin, jsearch, bdjobs, manager (dedupe + insert + alerts)
+  notifications/     email digests for new matching jobs
+  seed_data/         16 hand-written sample jobs
+backend/tests/       pytest; conftest.py fakes the embedding model
+backend/scripts/     manual network checks (not tests; they call real APIs)
+frontend/src/
+  api.js             every backend call; adds the X-Profile-Token header
+  App.jsx            profile restore from localStorage, tabs
+  components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist
+```
+
+## Rules
+
+### Security (the tests enforce these)
+
+- **Any route with a profile id** (path or body) must check ownership:
+  `profile: models.Profile = Depends(require_profile_owner)` for
+  `/{profile_id}` routes, or `get_owned_profile(id, x_profile_token, db)` when
+  the id is in the body. Never `db.get(models.Profile, id)` directly in a route.
+- **Routes that change everyone's data or show internals** use
+  `dependencies=[Depends(require_admin)]`.
+- **Never return `access_token_hash`.** The plain token is returned only by
+  `POST /profile` (`ProfileCreatedOut`).
+- Compare secrets with `secrets.compare_digest` on **bytes**. On `str` it
+  raises for non-ASCII input, which turns a 403 into a 500.
+- **Don't commit** `.env`, `*.db`, or real keys. `.env.example` lists every
+  variable with an empty or safe value.
+
+### Code
+
+- **Never import `sentence_transformers` or `torch` at module level.** The
+  import takes several seconds, and Render needs the port open before that.
+  `embeddings._get_model()` imports lazily; keep it that way.
+- **Adding a database column:** there is no Alembic. Add the column to
+  `models.py` **and** an `ALTER TABLE … ADD COLUMN` in `_ensure_schema()` in
+  `main.py`, otherwise the live Postgres database never gets it. Give old
+  rows a safe default.
+- In `routers/match.py`, `/debug/self-check` must stay **above**
+  `/{profile_id}`, because routes match in order.
+- Scoring weights live in `nlp/matcher.py` `WEIGHTS` and must add up to 1
+  (a test checks this). New skills go in `nlp/skills_taxonomy.py` with their
+  aliases.
+- Keep `click>=8.1,<9` in both requirements files. spaCy 3.8 imports it, and
+  without it skill extraction silently returns nothing (CHANGES.md step 1).
+- Match the existing style: type hints, docstrings that explain *why*, small
+  functions. Frontend: function components, Tailwind classes, all HTTP in
+  `api.js`.
+
+### Tests
+
+- Every change ships with tests. Security fixes get a test that **fails on
+  the old code** first.
+- Tests must not hit the network: fake `fetch_and_store` (see
+  `tests/test_admin.py`) and never call the real fetchers.
+- The embedding model is replaced by `fake_embed` in `conftest.py`. Don't
+  add tests that need PyTorch; CI doesn't install it.
+
+### Definition of done
+
+1. `python -m pytest` passes and `npm run build` works.
+2. Tried to break it: wrong input, wrong user, missing header, odd bytes.
+3. A new step in **CHANGES.md**: why, what changed (file table), tested, learn.
+4. README / DEPLOY.md / `.env.example` / `render.yaml` updated if behaviour
+   or env vars changed.
+5. A commit message in plain English saying what changed and why.
+
+## Gotchas
+
+- **Cold starts:** the API is on Render's free plan. The first request after
+  ~15 idle minutes takes about a minute.
+- **CORS** errors appear in the browser as a bare "Failed to fetch". Check
+  `CORS_ORIGINS` (startup logs print the parsed list).
+- **LinkedIn jobs** only have title, company and location (no description),
+  so they mostly match on the title.
+- **The fetch cooldown** is in-process memory: it resets on restart and isn't
+  shared between multiple workers.
+- **Windows:** `cp` in the README is for bash/PowerShell; in cmd use `copy`.

@@ -1,183 +1,207 @@
-# JobMatch BD
+# JobMatch BD: NLP Job Matching for Bangladesh
 
-NLP-powered job discovery and matching for Bangladeshi CS/software job seekers.
-A user builds a profile (or uploads a CV), and the system ranks open postings
-against it using a mix of semantic (embedding-based) similarity and structured
-skill/education/experience/location matching — with a plain-English
-explanation for every score, not just a bare percentage.
+[![CI](https://github.com/DURJOYSAHA21/jobmatch-bd/actions/workflows/ci.yml/badge.svg)](https://github.com/DURJOYSAHA21/jobmatch-bd/actions/workflows/ci.yml)
 
-This is the MVP scope described in the original project plan: one category
-(tech/CS jobs), one safe data source (hand-written sample postings for now),
-and the core loop — profile → ranked matches → shortlist.
+Upload your CV (or fill in a short profile), and JobMatch BD ranks tech jobs
+in Bangladesh against it. Each result shows **why** it matched: which of
+your skills it asks for, which ones you're missing, and a score breakdown.
 
-```
-┌─────────────┐     ┌──────────────┐     ┌───────────────┐
-│   React     │────▶│   FastAPI    │────▶│   Postgres/    │
-│  frontend   │◀────│   backend    │◀────│   SQLite       │
-└─────────────┘     └──────┬───────┘     └───────────────┘
-                            │
-                    ┌───────┴────────┐
-                    │  NLP core      │
-                    │  - skill       │
-                    │    extraction  │
-                    │  - embeddings  │
-                    │  - match       │
-                    │    scoring     │
-                    └────────────────┘
-```
+It combines **semantic similarity** (sentence embeddings, so "neural networks"
+can match "deep learning") with **structured matching** of skills, education,
+experience and location.
 
-## Repo structure
+**Live demo: <https://jobmatch-bd.vercel.app>**
+The API runs on Render's free plan, so the first request after a quiet period
+can take about a minute while the server wakes up.
 
-```
-backend/
-  app/
-    main.py              FastAPI app, CORS, router wiring
-    config.py             env var loading
-    database.py            SQLAlchemy engine/session
-    models.py               Job, Profile, Shortlist tables
-    schemas.py                Pydantic request/response models
-    routers/
-      profile.py               create/update profile, CV upload
-      jobs.py                    list jobs, seed sample data
-      match.py                     ranked matches for a profile
-      shortlist.py                   save/shortlist jobs
-    nlp/
-      skills_taxonomy.py            canonical skills + aliases
-      extractor.py                    PhraseMatcher-based skill extraction
-      embeddings.py                     sentence-transformers wrapper
-      matcher.py                          scoring + explanation engine
-      cv_parser.py                         PDF text extraction
-    seed_data/jobs_seed.csv                 16 sample postings (hand-written)
-  requirements.txt
-  .env.example
-frontend/
-  src/
-    App.jsx                onboarding + profile rail + tabs
-    api.js                   backend client
-    components/
-      ProfileForm.jsx           profile fields + CV upload
-      JobFeed.jsx                  fetches + renders ranked matches
-      JobCard.jsx                    score, skill tags, explanation
-      Shortlist.jsx                    saved jobs view
-  package.json
-  .env.example
-```
+![Ranked job matches](docs/screenshots/02-matches.png)
 
-## Local setup
+---
 
-### Backend
+## Features
 
-```bash
-cd backend
-python3 -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env            # defaults are fine for local dev
-uvicorn app.main:app --reload
-```
+- **CV upload:** extracts the text from a PDF CV and pulls out your skills automatically
+- **Ranked matches:** every job gets a 0–100 score from 5 weighted signals
+- **Explanations:** matched skills, missing skills, a one-line summary and a per-signal breakdown
+- **Live job data:** fetches current tech postings in Bangladesh (see [Data sources](#data-sources))
+- **Browse and search:** all jobs, searchable by title, company, location or skill
+- **Shortlist:** save jobs to come back to
+- **Email alerts (optional):** when new jobs arrive, profiles with an email
+  address get a digest of jobs scoring at least 50
+- **Private profiles without sign-up:** each profile gets a secret token, so
+  only the browser that created it can open it
 
-The API is now at `http://localhost:8000` (interactive docs at `/docs`).
-On first run it creates a local `jobmatch.db` SQLite file automatically —
-no database setup needed for local dev.
+## Screenshots
 
-The **first** call that touches matching will take a few seconds while it
-downloads the `all-MiniLM-L6-v2` embedding model (~80MB, one-time, cached
-after that).
-
-Load the sample postings once the server is running:
-
-```bash
-curl -X POST http://localhost:8000/jobs/seed
-```
-
-(Or just click "Load sample jobs" in the frontend — it calls the same endpoint.)
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-cp .env.example .env          # points at localhost:8000 by default
-npm run dev
-```
-
-Open `http://localhost:5173`, fill in the profile form (or use the CV
-upload), and you'll see ranked matches against the sample postings.
+| Landing page: upload a CV | Score breakdown for one job |
+|---|---|
+| ![Landing](docs/screenshots/01-landing.png) | ![Breakdown](docs/screenshots/03-score-breakdown.png) |
+| **All jobs, searchable** | |
+| ![All jobs](docs/screenshots/04-all-jobs.png) | |
 
 ## How matching works
 
-Each (profile, job) pair gets scored on five signals, weighted and summed
-(see `app/nlp/matcher.py` for exact weights):
+For each (profile, job) pair, `backend/app/nlp/matcher.py` computes five
+scores from 0 to 100 and adds them up with these weights:
 
-- **Semantic similarity** — embedding similarity between your whole profile
-  and the job description. This is what catches a match like your profile
-  saying "machine learning, NLP, deep learning" against a posting that says
-  "developing intelligent systems using neural networks and language
-  models" — no shared keywords, but the same underlying meaning.
-- **Skill overlap** — structured comparison of skills extracted from your
-  profile vs. skills extracted from the posting, using a curated taxonomy
-  (`skills_taxonomy.py`). This catches the literal, precise requirements
-  the semantic score can be fuzzy about.
-- **Education, experience, location** — simpler heuristic checks (see
-  docstrings in `matcher.py`); intentionally straightforward for the MVP
-  and easy to extend once you have more data to tune against.
+| Signal | Weight | How it's measured |
+|---|---|---|
+| Skill overlap | 35 % | skills found in your profile vs. skills found in the job, using a taxonomy of ~55 tech skills and their aliases |
+| Semantic similarity | 30 % | cosine similarity between embeddings of your whole profile and the job description (`all-MiniLM-L6-v2`) |
+| Location | 15 % | same city, remote, or partial match |
+| Education | 10 % | whether your degree (e.g. "CSE") appears in the posting |
+| Experience | 10 % | seniority keywords (intern, junior, mid, senior, lead) in the job vs. your profile |
 
-The explanation you see under each job ("Strong match on Python, SQL...
-The posting also asks for Docker...") is generated from the same matched/
-missing skill sets, not a separate LLM call — deterministic and free to run.
+**Skill extraction** uses spaCy's `PhraseMatcher` with a hand-made taxonomy
+(`skills_taxonomy.py`) instead of a trained model. It needs no model
+download, handles multi-word skills like "machine learning", and maps
+aliases ("JS" → JavaScript) to one name.
+
+**Explanations** are built from the matched and missing skill lists, not
+generated by an LLM. They're deterministic, free to run, and always match
+the score.
+
+## Tech stack
+
+| Layer | Tech |
+|---|---|
+| Backend | Python 3.11, FastAPI, SQLAlchemy, Pydantic |
+| NLP | sentence-transformers (`all-MiniLM-L6-v2`), spaCy `PhraseMatcher`, pdfplumber |
+| Job fetching | httpx, BeautifulSoup |
+| Database | PostgreSQL in production (Neon); SQLite file for local development |
+| Frontend | React, Vite, Tailwind CSS |
+| Hosting | Vercel (frontend), Render (API), Neon (database) |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Browser<br/>React + Vite] -->|REST| A[FastAPI]
+    A --> N[NLP core<br/>skill extraction,<br/>embeddings, scoring]
+    A --> D[(PostgreSQL / SQLite)]
+    F[Job fetchers<br/>LinkedIn, JSearch, BDjobs] --> A
+    A --> E[Email alerts<br/>SMTP]
+```
+
+Fetching jobs is kept separate from matching, so a data source can be added
+or replaced without touching the NLP code.
+
+## Run it locally
+
+You need **Python 3.11** and **Node.js 18+**. No database setup is needed:
+without `DATABASE_URL`, the backend creates a SQLite file (`jobmatch.db`).
+
+```bash
+# 1. Backend: http://localhost:8000 (API docs at /docs)
+cd backend
+python -m venv venv
+venv\Scripts\activate          # macOS/Linux: source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env           # the defaults work locally
+uvicorn app.main:app --reload
+
+# 2. Load the 16 sample jobs (or click "Load sample jobs instead" in the app)
+curl -X POST http://localhost:8000/jobs/seed
+
+# 3. Frontend: http://localhost:5173 (in a second terminal)
+cd frontend
+npm install
+cp .env.example .env           # points at localhost:8000
+npm run dev
+```
+
+The first match request takes a few seconds while the embedding model
+(~80 MB) downloads. It is cached after that.
+
+`requirements.txt` installs the CPU-only build of PyTorch, which is much
+smaller than the default GPU build.
+
+## Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt   # no PyTorch needed
+python -m pytest
+```
+
+49 tests cover skill extraction, every scoring signal, the API flow, admin
+protection and profile privacy. They use a throwaway SQLite database and
+replace the embedding model with a small fake, so they run in a few seconds.
+GitHub Actions runs them, plus a frontend build, on every push.
+
+## Security
+
+| Area | How it's handled |
+|---|---|
+| Profile privacy | `POST /profile` returns a random token once; every request about that profile must send it as `X-Profile-Token` (403 otherwise). Only a SHA-256 hash is stored |
+| Admin endpoints | `DELETE /jobs/clear` and `/match/debug/self-check` need `X-Admin-Key` = `ADMIN_KEY`; with no `ADMIN_KEY` set they're switched off |
+| Scraping abuse | visitors can trigger `POST /jobs/fetch` once per 30 minutes (`FETCH_COOLDOWN_MINUTES`) |
+| Secrets | compared in constant time; `.env` files are git-ignored |
+| CORS | only the configured frontend origins can call the API from a browser |
+
+What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
+
+## API overview
+
+| Method | Path | Access | What it does |
+|---|---|---|---|
+| `POST` | `/profile` | anyone | Create a profile; returns its `access_token` once |
+| `GET` / `PUT` | `/profile/{id}` | owner | Read or update a profile |
+| `POST` | `/profile/{id}/cv` | owner | Upload a PDF CV; extracts text and skills |
+| `GET` | `/match/{profile_id}` | owner | Ranked matches with breakdown and explanation |
+| `POST` / `GET` | `/shortlist`, `/shortlist/{profile_id}` | owner | Save a job / list saved jobs |
+| `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs |
+| `POST` | `/jobs/seed` | anyone | Load the sample jobs (only into an empty table) |
+| `POST` | `/jobs/fetch?source=` | anyone, rate-limited | Fetch new jobs from `linkedin`, `jsearch` or `bdjobs` (or all) |
+| `DELETE` | `/jobs/clear` | admin | Remove all jobs |
+| `GET` | `/match/debug/self-check` | admin | Model and database diagnostics |
+
+*Owner* = the `X-Profile-Token` header from profile creation. *Admin* = the
+`X-Admin-Key` header. Interactive docs: `/docs` on the API.
 
 ## Data sources
 
-The seed data (`seed_data/jobs_seed.csv`) is a set of hand-written sample
-postings for development and demoing — not scraped from any real site, so
-there's no terms-of-service question with it. For real production job data:
+| Source | How | Notes |
+|---|---|---|
+| Sample jobs | `backend/app/seed_data/jobs_seed.csv` | 16 hand-written postings for development and demos |
+| LinkedIn | public job-search pages (no login) | gives title, company and location only, no full description |
+| JSearch (RapidAPI) | official API, needs `RAPIDAPI_KEY` | aggregates Google Jobs, LinkedIn, Indeed; free plan is 200 requests a month |
+| BDjobs | best-effort HTML scraper, only when requested with `source=bdjobs` | breaks if BDjobs changes its page layout |
 
-- Check whether BDjobs (or another board) offers a permitted feed/API, or
-  request permission directly — their ToS places conditions around reuse
-  of posted data.
-- Alternatively, start with a licensed/public job-postings dataset, or
-  manually curate postings, while you sort out a permitted live source.
-- The architecture keeps ingestion separate from matching for exactly this
-  reason — swap `POST /jobs/seed` for a real ingestion job later without
-  touching the NLP core at all.
+New jobs are de-duplicated by title + company before they're saved.
+
+LinkedIn and BDjobs don't offer a public API for this, and their terms limit
+automated collection. These fetchers are for learning and demonstration. A
+production version should use an official or licensed feed.
 
 ## Deployment
 
-Step-by-step production guide: **[DEPLOY.md](DEPLOY.md)** (Neon Postgres + Render API + Vercel frontend).
+Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short:
+- **Database:** a Neon Postgres database.
+- **API:** `backend/` on Render (`render.yaml` is a ready Render Blueprint), Python 3.11.9.
+- **Frontend:** `frontend/` on Vercel, with `VITE_API_URL` set to the Render URL.
+- **CORS:** `CORS_ORIGINS` on Render must be the Vercel URL.
+- **Admin:** set `ADMIN_KEY` on Render to a long random value.
 
-Short version:
+## Known limitations
 
-1. **Database** — create a free Postgres instance on
-   [Neon](https://neon.tech) or [Supabase](https://supabase.com). Copy the
-   connection string.
-2. **Backend** — push this repo to GitHub, then deploy `backend/` on
-   [Render](https://render.com) or [Railway](https://railway.app) as a
-   Python web service:
-   - Build command: `pip install -r requirements.txt`
-   - Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Env vars: `DATABASE_URL` (from step 1), `CORS_ORIGINS` (your Vercel
-     URL, added after step 3 — redeploy once you have it)
-3. **Frontend** — deploy `frontend/` on [Vercel](https://vercel.com):
-   - Framework preset: Vite
-   - Env var: `VITE_API_URL` = your Render/Railway backend URL
-4. Hit `POST /jobs/seed` on the deployed backend once to load sample data
-   (or point your ingestion pipeline at it once you have a real source).
+- **No user accounts.** A profile belongs to the browser that created it
+  (its token is kept in `localStorage`); clearing browser data or switching
+  devices means making a new profile.
+- **Alert emails aren't verified,** so double opt-in is needed before relying on alerts.
+- **Embeddings are computed on every match request.** That's fine for ~100
+  jobs. For thousands, job embeddings should be computed once when the job is
+  saved.
+- **Some signals are simple keyword checks.** Education and experience use
+  keyword heuristics, not real parsing of degrees or years.
+- **LinkedIn jobs have little text,** so they are matched mostly on their title.
+- **Only tech/CS jobs** are covered by the skills taxonomy.
 
-## Known limitations / next steps
+## Project docs
 
-These are deliberate MVP simplifications, called out so you know what
-you're extending rather than debugging:
-
-- **Embeddings are computed per request, not cached.** Fine for a few
-  dozen jobs; before scaling up, precompute and store job embeddings at
-  ingestion time instead of re-encoding every job on every match request.
-- **Education/experience scoring are keyword heuristics**, not structured
-  parsing — documented in `matcher.py`, easy to replace once you have
-  labeled data to justify something fancier.
-- **The skills taxonomy is a starting list (~55 skills)** focused on
-  tech/CS roles — extend `skills_taxonomy.py` as you add job categories.
-- **CORS defaults to permissive in dev** — make sure `CORS_ORIGINS` is set
-  to your actual deployed frontend URL in production, not `*`.
-- Skill-gap analytics, saved searches, and the internships/scholarships/
-  hackathons expansion mentioned in the original plan are all natural v2
-  additions once this core loop is solid.
+| File | For |
+|---|---|
+| [CONTEXT.md](CONTEXT.md) | What the product is, how it works, design decisions and trade-offs |
+| [AGENTS.md](AGENTS.md) | Commands, repo map and coding rules, for developers and AI coding agents |
+| [CHANGES.md](CHANGES.md) | Every change with the reason, the files and how it was tested |
+| [DEPLOY.md](DEPLOY.md) | Step-by-step deployment (Neon + Render + Vercel) |

@@ -279,3 +279,37 @@ Two signals used plain substring checks (`"intern" in text`):
 
 ---
 
+## Step 6: Project documentation (2026-11-10)
+
+### Why
+
+The README only described the first version. There was nothing to tell a new
+developer, or an AI coding agent, how to run the tests, which security rules
+to follow, or why the project is built this way.
+
+### What changed
+
+| File | For |
+|---|---|
+| `README.md` | CI badge; "private profiles" feature; **Tests** and **Security** sections; an *Access* column in the API table (anyone / owner / admin); `ADMIN_KEY` in deployment; updated limitations; links to the docs below |
+| `CONTEXT.md` | **New.** The problem, users, features, exactly how each scoring signal works, architecture and data model, **key decisions with their trade-offs**, current state, known limitations, possible next steps |
+| `AGENTS.md` | **New.** For developers and AI coding agents: commands, repo map, security rules (`require_profile_owner`, `require_admin`), code rules (no top-level torch import, how to add a column, route order), testing rules, definition of done, gotchas |
+| `CLAUDE.md` | **New.** Imports `AGENTS.md` and `CONTEXT.md` (`@AGENTS.md`), so Claude Code loads the same rules automatically |
+| `DEPLOY.md` | `ADMIN_KEY` and `FETCH_COOLDOWN_MINUTES` in the Render table, example admin `curl` calls, an "Upgrading an existing deployment" section |
+| `CHANGES.md` | **New.** This file |
+
+### Tested
+
+Every number and behaviour described in the docs was checked against the
+code: weights, fallback scores, the 16 seed jobs, ~55 skills, routes and
+their access, env var names, Python 3.11.9 and test counts. Doing this
+uncovered the scoring bugs fixed in step 5.
+
+### Learn
+
+- **README is for visitors, CONTEXT is for decisions, AGENTS is for the
+  people (and tools) changing the code.** Splitting them keeps each one short.
+- **Write down the *why*.** Code shows what was done. Only docs keep the
+  reason, e.g. why the model loads in a background thread.
+
+---

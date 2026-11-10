@@ -1,0 +1,116 @@
+# CONTEXT.md
+
+The background a person or an AI agent needs before changing this project:
+what it is for, how it works, the decisions behind it, and where it stands.
+For commands and coding rules see [AGENTS.md](AGENTS.md); for the history of
+changes see [CHANGES.md](CHANGES.md).
+
+## The problem
+
+Students and junior developers in Bangladesh look for tech jobs across
+several sites. Keyword search misses jobs that describe the same skills in
+different words. A bare "78 % match" doesn't help either: they need to know
+**why** a job fits and **what's missing**.
+
+## Who it's for
+
+Computer science students and early-career developers in Bangladesh. The
+skills taxonomy, seed jobs and fetch queries are all tech/CS. Locations are
+Bangladeshi cities or remote.
+
+## What it does
+
+1. **Profile:** the user uploads a PDF CV (text extracted with pdfplumber;
+   skills and degree detected) or fills in a form: name, optional email,
+   education, skills, interests, experience, location.
+2. **Match:** every job in the database is scored 0–100 against the profile
+   and the list is sorted.
+3. **Explain:** each result lists matched skills, missing skills, a one-line
+   summary and the 5 signal scores.
+4. **Act:** shortlist or hide jobs, open the original posting, browse and
+   search all jobs.
+5. **Stay updated:** new jobs can be fetched (LinkedIn public listings,
+   JSearch API, BDjobs). Profiles with an email get a digest of new jobs
+   scoring 50 or more, if SMTP is configured.
+
+## How matching works
+
+`backend/app/nlp/matcher.py`, `compute_match(profile, job)`:
+
+| Signal | Weight | Method |
+|---|---|---|
+| skill_overlap | 0.35 | share of the job's skills that the profile has. Skills come from a ~55-skill taxonomy with aliases, matched by spaCy `PhraseMatcher` (case-insensitive, multi-word aware). A job with no recognised skills gets a neutral 70 |
+| semantic_similarity | 0.30 | cosine similarity of `all-MiniLM-L6-v2` embeddings (profile text vs. job description), scaled ×140 and capped at 100, because MiniLM rarely goes above ~0.7 even for great matches. If the model can't load: neutral 50 |
+| location_match | 0.15 | same/remote 100, partial ("Dhaka" in "Gulshan, Dhaka") 85, different 40, unknown 70 |
+| education_match | 0.10 | the profile's degree text appears in the posting → high; otherwise a neutral default |
+| experience_match | 0.10 | seniority keywords (intern … lead) in the job vs. the profile; no level in the job → 80 |
+
+The explanation is built from the matched and missing skill lists by plain
+Python, so it always agrees with the score.
+
+## Architecture
+
+```
+React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
+                                              ├─ NLP: extractor, embeddings (lazy), matcher
+                                              ├─ fetchers ──▶ LinkedIn / JSearch / BDjobs
+                                              ├─ notifications ──▶ SMTP
+                                              └─ SQLAlchemy ──▶ Neon Postgres (SQLite locally)
+```
+
+**Data model** (`backend/app/models.py`):
+- `Job`: title, company, description, location, source_url, created_at
+- `Profile`: name, email, education, skills (comma text), interests,
+  experience, location, access_token_hash, created_at
+- `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
+
+## Key decisions and why
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| Hybrid score (embeddings + structured signals) instead of one model | Embeddings catch meaning ("neural networks" ≈ "deep learning"); the skill list catches hard requirements ("must know Docker") that embeddings blur | Weights are hand-tuned, not learned |
+| Explanations by rules, not an LLM | Free, instant, deterministic, never contradicts the score; easy to defend in an interview | Less natural wording |
+| spaCy `PhraseMatcher` + taxonomy, not a trained NER model | No model download, predictable, handles aliases | Only knows the ~55 listed skills |
+| `all-MiniLM-L6-v2` | Small (~80 MB), CPU-friendly, good enough for short texts | Loading still needs ~1 GB RAM with PyTorch, tight on free hosting |
+| Model loaded lazily in a background thread | Render must see the port open fast; importing torch takes seconds | The first match after a cold start can be slow |
+| CPU-only PyTorch wheel | The default Linux wheel pulls multi-GB CUDA packages that break free deploys | No GPU (not needed) |
+| No user accounts; a secret token per profile | Zero-friction demo (no sign-up), but still private: only the creating browser can use a profile | Clearing browser storage loses the profile; no cross-device login |
+| Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
+| Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
+| Schema changes in `_ensure_schema()`, not Alembic | Only a few columns so far; nothing extra to run on deploy | Doesn't scale to complex migrations |
+| SQLite locally, Postgres in production | No setup to run locally | Small SQL differences possible; keep queries in SQLAlchemy |
+| Ingestion kept separate from matching | Data sources can change without touching the NLP | — |
+
+## Current state (2026-11-10)
+
+- **Live:** <https://jobmatch-bd.vercel.app> (API: <https://jobmatch-bd.onrender.com>).
+  About 100 jobs, mostly from LinkedIn's public listings plus the 16 samples.
+- **Tests:** 49 pytest tests (NLP and scoring, API flow, admin protection, profile
+  privacy), run by GitHub Actions together with a frontend build.
+- **Security:** see CHANGES.md steps 2–3 (admin key, fetch cooldown,
+  per-profile tokens).
+
+## Known limitations
+
+- **Scraping:** LinkedIn and BDjobs don't offer a public API for this, and
+  their terms restrict automated collection. Those fetchers are for
+  learning; a real product needs an official or licensed feed.
+- **Thin LinkedIn data:** LinkedIn jobs have no description text, so most
+  signals have little to work with.
+- **Performance:** embeddings are recomputed for every match request (cached
+  in memory only). That's fine for ~100 jobs; precompute and store them for
+  thousands.
+- **Simple heuristics:** education and experience are keyword checks.
+- **Unverified emails:** alert emails aren't verified, so someone could
+  enter another person's address. Add confirmation before relying on alerts.
+- **Single process:** the fetch cooldown is in memory.
+- **Narrow scope:** tech/CS jobs only.
+
+## Possible next steps
+
+1. Precompute job embeddings when jobs are saved (a vector column, or pgvector on Neon).
+2. Email confirmation (double opt-in) and an unsubscribe link for alerts.
+3. An official job feed to replace scraping.
+4. Learn the weights from shortlist / not-interested feedback.
+5. Skill-gap view: the most-requested skills the user is missing across their top matches.
+6. Expand beyond tech (taxonomy per category).
