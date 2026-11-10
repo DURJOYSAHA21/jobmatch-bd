@@ -27,6 +27,7 @@ squeezing out a fancier black-box model.
 """
 
 import logging
+import re
 from dataclasses import dataclass, field
 
 from app.nlp import embeddings
@@ -41,6 +42,23 @@ WEIGHTS = {
 }
 
 _SENIORITY_LEVELS = ["intern", "junior", "mid", "senior", "lead"]
+
+# Whole words only: a plain `"intern" in text` also matches "international"
+# and "internal", which turned senior jobs into internships.
+_LEVEL_PATTERNS = {
+    level: re.compile(rf"\b{level}(?:s|ships?)?\b" if level == "intern" else rf"\b{level}\b")
+    for level in _SENIORITY_LEVELS
+}
+
+
+def _find_level(text: str) -> str | None:
+    return next((lvl for lvl in _SENIORITY_LEVELS if _LEVEL_PATTERNS[lvl].search(text)), None)
+
+
+def _has_word(phrase: str, text: str) -> bool:
+    """True if `phrase` appears in `text` as whole word(s), e.g. "it" not inside "with"."""
+    # Lookarounds instead of \b, so phrases ending in punctuation ("B.Sc.", "C#") work.
+    return re.search(rf"(?<!\w){re.escape(phrase)}(?!\w)", text) is not None
 
 
 @dataclass
@@ -119,11 +137,11 @@ def score_education(profile, job) -> float:
         return 60.0
     education = profile.education.lower()
     description = (job.description or "").lower()
-    if education in description:
+    if _has_word(education, description):
         return 100.0
     # Common CS-adjacent aliases
     cs_terms = ["computer science", "cse", "software engineering", "it"]
-    if education in cs_terms and any(t in description for t in cs_terms):
+    if education in cs_terms and any(_has_word(t, description) for t in cs_terms):
         return 90.0
     return 65.0
 
@@ -138,11 +156,11 @@ def score_experience(profile, job) -> float:
     profile_text = (profile.experience or "").lower()
     job_text = (job.description or "").lower() + " " + (job.title or "").lower()
 
-    job_level = next((lvl for lvl in _SENIORITY_LEVELS if lvl in job_text), None)
+    job_level = _find_level(job_text)
     if not job_level:
         return 80.0
 
-    profile_level = next((lvl for lvl in _SENIORITY_LEVELS if lvl in profile_text), None)
+    profile_level = _find_level(profile_text)
     if profile_level == job_level:
         return 100.0
     if profile_level is None:

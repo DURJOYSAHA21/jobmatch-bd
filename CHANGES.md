@@ -235,3 +235,47 @@ it takes about a minute instead of several.
 
 ---
 
+## Step 5: Scoring fix, whole words only for seniority and degree (2026-11-10)
+
+### Why
+
+Found while writing CONTEXT.md and checking every claim against the code.
+Two signals used plain substring checks (`"intern" in text`):
+
+- **Experience (10 %):** `"intern"` matched **"international"** and
+  **"internal"**. A *Senior Backend Engineer* job "in an international team"
+  was treated as an internship, so a senior candidate got 50 instead of 100.
+- **Education (10 %):** the CS-term list contains `"it"`, which matched
+  inside almost any text ("w**it**h", "comm**it**"). A profile with education
+  "IT" got the CS-degree bonus for any job.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/nlp/matcher.py` | `_find_level()`: whole-word regex per level (`intern`, `interns`, `internship(s)` still count as intern). `_has_word()`: whole-word match with lookarounds (`(?<!\w)…(?!\w)`) rather than `\b`, so degrees ending in punctuation ("B.Sc.") still match. Both are used in `score_experience` and `score_education` |
+| `backend/tests/test_nlp.py` | 6 new tests |
+
+### Tested
+
+- **Before the fix:** 3 of the new tests failed ("international", "internal",
+  "with").
+- **After:** **49 passed**.
+- None of the 16 seed jobs changes level (compared old vs. new detection on
+  each one), so the fix only removes false matches.
+- **Edge case found while testing the fix:** the first version used `\b`,
+  which never matches after punctuation, so an education of "B.Sc." would
+  stop matching "B.Sc." in a posting. Switched to lookarounds and added a test.
+
+### Learn
+
+- **Substring checks on natural language are a trap.** Short keywords hide
+  inside longer words. Use word boundaries, or tokenise first.
+- **`\b` isn't "word edge" for every character.** It needs a word character
+  on one side, so `\bB\.Sc\.\b` fails. `(?<!\w)…(?!\w)` means what you
+  actually want: "not glued to another word character".
+- **Writing documentation is a good code review.** Explaining exactly how
+  each signal works is how these bugs were found.
+
+---
+

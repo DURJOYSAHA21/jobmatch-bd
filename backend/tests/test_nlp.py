@@ -5,6 +5,7 @@ from app.nlp.extractor import extract_skills, extract_skills_from_list
 from app.nlp.matcher import (
     WEIGHTS,
     compute_match,
+    score_education,
     score_experience,
     score_location,
     score_skill_overlap,
@@ -89,3 +90,35 @@ def test_scores_stay_between_0_and_100():
     result = compute_match(profile(skills="Python"), job(description="Python " * 200))
     assert 0 <= result.overall_score <= 100
     assert all(0 <= v <= 100 for v in result.breakdown.values())
+
+
+# ── whole words only (CHANGES.md step 5) ──
+
+def test_international_is_not_an_internship():
+    senior_job = job(title="Senior Backend Engineer", description="Join an international team")
+    assert score_experience(profile(experience="senior, 6 years"), senior_job) == 100.0
+
+
+def test_internal_tools_job_is_not_an_internship():
+    j = job(title="Developer", description="Maintain internal tools")
+    assert score_experience(profile(experience="junior"), j) == 80.0  # no level stated
+
+
+def test_real_internship_is_still_detected():
+    j = job(title="Software Intern", description="3-month internship")
+    assert score_experience(profile(experience="intern"), j) == 100.0
+
+
+def test_it_degree_does_not_match_the_word_with():
+    j = job(description="Work with clients on web projects")
+    assert score_education(profile(education="IT"), j) == 65.0
+
+
+def test_it_degree_matches_computer_science_posting():
+    j = job(description="BSc in Computer Science or equivalent")
+    assert score_education(profile(education="IT"), j) == 90.0
+
+
+def test_degree_ending_in_punctuation_still_matches():
+    j = job(description="Requires a B.Sc. in a related field")
+    assert score_education(profile(education="B.Sc."), j) == 100.0
