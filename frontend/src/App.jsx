@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { api } from "./api";
+import { api, TOKEN_KEY } from "./api";
 import BrowseJobs from "./components/BrowseJobs";
 import JobFeed from "./components/JobFeed";
 import LandingPage from "./components/LandingPage";
@@ -30,7 +30,11 @@ export default function App() {
         setProfile(p);
         setEditing(false);
       })
-      .catch(() => localStorage.removeItem(STORAGE_KEY))
+      .catch(() => {
+        // Unknown, or created before profiles had tokens: start fresh.
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(TOKEN_KEY);
+      })
       .finally(() => setLoadingStoredProfile(false));
   }, []);
 
@@ -49,6 +53,7 @@ export default function App() {
 
   const handleLogout = () => {
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(TOKEN_KEY);
     setProfile(null);
     setEditing(false);
     setShowManualEntry(false);

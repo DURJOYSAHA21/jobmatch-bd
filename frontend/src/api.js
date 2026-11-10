@@ -1,8 +1,16 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
+// Secret returned once when a profile is created. The backend only lets this
+// browser read or change that profile if the token is sent back.
+export const TOKEN_KEY = "jobmatch-bd:profile-token";
+
 async function request(path, options = {}) {
+  const headers = options.body instanceof FormData ? {} : { "Content-Type": "application/json" };
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (token) headers["X-Profile-Token"] = token;
+
   const res = await fetch(`${API_URL}${path}`, {
-    headers: options.body instanceof FormData ? {} : { "Content-Type": "application/json" },
+    headers,
     ...options,
   });
   if (!res.ok) {
@@ -13,8 +21,11 @@ async function request(path, options = {}) {
 }
 
 export const api = {
-  createProfile: (payload) =>
-    request("/profile", { method: "POST", body: JSON.stringify(payload) }),
+  createProfile: async (payload) => {
+    const profile = await request("/profile", { method: "POST", body: JSON.stringify(payload) });
+    localStorage.setItem(TOKEN_KEY, profile.access_token);
+    return profile;
+  },
 
   updateProfile: (id, payload) =>
     request(`/profile/${id}`, { method: "PUT", body: JSON.stringify(payload) }),

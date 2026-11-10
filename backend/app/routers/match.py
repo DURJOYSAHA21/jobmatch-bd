@@ -9,7 +9,7 @@ from app.config import DEFAULT_MATCH_LIMIT
 from app.database import get_db
 from app.nlp import embeddings
 from app.nlp.matcher import compute_match, profile_full_text
-from app.security import require_admin
+from app.security import require_admin, require_profile_owner
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +53,10 @@ def self_check(db: Session = Depends(get_db)):
 
 @router.get("/{profile_id}", response_model=list[schemas.MatchOut])
 def get_matches(
-    profile_id: int, limit: int = DEFAULT_MATCH_LIMIT, db: Session = Depends(get_db)
+    limit: int = DEFAULT_MATCH_LIMIT,
+    profile: models.Profile = Depends(require_profile_owner),
+    db: Session = Depends(get_db),
 ):
-    profile = db.get(models.Profile, profile_id)
-    if not profile:
-        raise HTTPException(status_code=404, detail="Profile not found")
-
     jobs = db.query(models.Job).all()
     if not jobs:
         raise HTTPException(

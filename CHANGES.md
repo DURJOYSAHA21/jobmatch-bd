@@ -118,3 +118,85 @@ curl -X DELETE https://jobmatch-bd.onrender.com/jobs/clear -H "X-Admin-Key: <key
 
 ---
 
+## Step 3: Profiles are private (secret token per profile) (2026-11-10)
+
+### Why
+
+Profile ids are 1, 2, 3…, and nothing checked who was asking. Anyone could:
+- read every profile (name, **email**, skills from the CV) by counting through ids
+- change someone's profile, upload a CV to it, or change their shortlist
+- see anyone's matches
+
+The 14 new tests all fail on the old code.
+
+### How it works
+
+1. `POST /profile` creates a random 43-character token
+   (`secrets.token_urlsafe(32)`) and returns it **once**, as `access_token`.
+2. The database stores only its **SHA-256 hash** (`profiles.access_token_hash`),
+   so a database leak doesn't give anyone working tokens.
+3. The browser keeps the token in `localStorage`
+   (`jobmatch-bd:profile-token`) and sends it as the `X-Profile-Token` header
+   on every request.
+4. Every route that uses a profile checks it: wrong or missing token → 403,
+   unknown id → 404.
+
+There are no passwords and nothing new to remember: the browser that made the
+profile keeps working. **Profiles created before this change have no token, so
+they're locked.** Those visitors see the start page again and make a new
+profile (there were 7 on the live site).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py` | `Profile.access_token_hash` (nullable) |
+| `backend/app/main.py` | `_ensure_schema()` adds the column to existing databases (`ALTER TABLE profiles ADD COLUMN access_token_hash VARCHAR(64)`), the same way `email` was added before |
+| `backend/app/security.py` | `new_profile_token()`, `hash_token()`, `get_owned_profile()`, and the dependency `require_profile_owner` |
+| `backend/app/schemas.py` | `ProfileCreatedOut` = `ProfileOut` + `access_token` (used only by `POST /profile`) |
+| `backend/app/routers/profile.py` | create returns the token; `GET`/`PUT /profile/{id}` and `POST /profile/{id}/cv` require the owner |
+| `backend/app/routers/match.py` | `GET /match/{id}` requires the owner |
+| `backend/app/routers/shortlist.py` | `GET /shortlist/{id}` requires the owner; `POST /shortlist` checks the token against `profile_id` in the body |
+| `frontend/src/api.js` | Sends `X-Profile-Token` on every request; `createProfile` saves the token |
+| `frontend/src/App.jsx` | Log out, or a profile that can't be loaded (unknown or locked), clears the token as well as the id |
+| `backend/tests/test_privacy.py` | **New.** 14 tests |
+| `backend/tests/test_api.py` | The flow tests now send the token |
+
+### Tested
+
+- **Unit/API tests: 43 passed.** They cover: the owner can do everything;
+  missing, empty, wrong or another user's token → 403 for read, edit,
+  matches, shortlist (read and change) and CV upload; the token isn't
+  returned again after creation; old token-less profiles are locked; a
+  non-ASCII token gets 403, not a crash.
+- **Database upgrade:** created a database with the old code and added a
+  profile, then started the new code on it. The column was added on startup,
+  the old profile answered 403, and a new profile worked with its token.
+  (Tested on SQLite. The `ALTER TABLE … ADD COLUMN` statement is standard
+  SQL and also valid on PostgreSQL.)
+- **In a real browser** (Edge, local backend + Vite):
+  1. built a profile with the form, and the token was saved (43 characters)
+  2. loaded sample jobs → 16 ranked matches
+  3. shortlisted one, reloaded → still signed in, shortlist kept
+  4. API without the token → 403, with it → 200
+  5. "Fetch more jobs" during the cooldown → red banner, the 16 matches stay (step 2)
+  6. `DELETE /jobs/clear` without key → 403, with key → 200 (step 2)
+  7. a second browser with only the profile id in `localStorage` → start page, id cleared
+- Frontend production build (`vite build`) succeeds.
+
+### Learn
+
+- **IDOR** (Insecure Direct Object Reference): when an id in the URL is the
+  only thing protecting data, anyone can change the number. It's one of the
+  most common real-world API bugs.
+- **Authentication doesn't have to mean passwords.** A long random token
+  ("bearer" or "capability" token) proves "I'm the one who created this".
+  Many apps use this for guest carts and share links.
+- **Store hashes of secrets, not the secrets.** It's the same idea as
+  password hashing. Plain SHA-256 is enough here because the token is
+  random and long (unlike a password).
+- **Plan the migration.** New columns need to work on databases that already
+  have data, and old rows need a safe default (here: locked, not open).
+
+---
+

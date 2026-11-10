@@ -44,6 +44,9 @@ def _ensure_schema():
             conn.execute(
                 text("ALTER TABLE profiles ADD COLUMN email VARCHAR(255) DEFAULT ''")
             )
+    if "access_token_hash" not in columns:
+        with engine.begin() as conn:
+            conn.execute(text("ALTER TABLE profiles ADD COLUMN access_token_hash VARCHAR(64)"))
 
 
 def _preload_model():

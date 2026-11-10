@@ -29,6 +29,9 @@ class Profile(Base):
     interests: Mapped[str] = mapped_column(Text, default="")
     experience: Mapped[str] = mapped_column(Text, default="")
     location: Mapped[str] = mapped_column(String(200), default="")
+    # SHA-256 of the secret token given out once at creation (see app/security.py).
+    # NULL for profiles created before tokens existed: those can't be opened.
+    access_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     shortlist_entries: Mapped[list["Shortlist"]] = relationship(

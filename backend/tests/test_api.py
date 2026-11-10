@@ -2,6 +2,10 @@
 from conftest import make_profile
 
 
+def auth(p):
+    return {"X-Profile-Token": p["access_token"]}
+
+
 def test_health(client):
     assert client.get("/").json()["status"] == "ok"
 
@@ -17,7 +21,7 @@ def test_seed_loads_16_jobs_once(client):
 
 def test_matches_are_ranked_and_explained(seeded_client):
     p = make_profile(seeded_client)
-    res = seeded_client.get(f"/match/{p['id']}")
+    res = seeded_client.get(f"/match/{p['id']}", headers=auth(p))
     assert res.status_code == 200
     matches = res.json()
     scores = [m["overall_score"] for m in matches]
@@ -27,14 +31,14 @@ def test_matches_are_ranked_and_explained(seeded_client):
 
 def test_matches_without_jobs_explains_what_to_do(client):
     p = make_profile(client)
-    res = client.get(f"/match/{p['id']}")
+    res = client.get(f"/match/{p['id']}", headers=auth(p))
     assert res.status_code == 404
     assert "/jobs/seed" in res.json()["detail"]
 
 
 def test_update_profile(client):
     p = make_profile(client)
-    res = client.put(f"/profile/{p['id']}", json={**p, "location": "Sylhet"})
+    res = client.put(f"/profile/{p['id']}", json={**p, "location": "Sylhet"}, headers=auth(p))
     assert res.status_code == 200
     assert res.json()["location"] == "Sylhet"
 
@@ -42,20 +46,20 @@ def test_update_profile(client):
 def test_shortlist_save_and_change_status(seeded_client):
     p = make_profile(seeded_client)
     body = {"profile_id": p["id"], "job_id": 1, "status": "shortlisted"}
-    assert seeded_client.post("/shortlist", json=body).status_code == 200
+    assert seeded_client.post("/shortlist", json=body, headers=auth(p)).status_code == 200
     body["status"] = "not_interested"
-    assert seeded_client.post("/shortlist", json=body).status_code == 200
-    entries = seeded_client.get(f"/shortlist/{p['id']}").json()
+    assert seeded_client.post("/shortlist", json=body, headers=auth(p)).status_code == 200
+    entries = seeded_client.get(f"/shortlist/{p['id']}", headers=auth(p)).json()
     assert [e["status"] for e in entries] == ["not_interested"]
 
 
 def test_shortlist_rejects_unknown_status(seeded_client):
     p = make_profile(seeded_client)
-    res = seeded_client.post("/shortlist", json={"profile_id": p["id"], "job_id": 1, "status": "x"})
+    res = seeded_client.post("/shortlist", json={"profile_id": p["id"], "job_id": 1, "status": "x"}, headers=auth(p))
     assert res.status_code == 400
 
 
 def test_cv_upload_rejects_non_pdf(client):
     p = make_profile(client)
-    res = client.post(f"/profile/{p['id']}/cv", files={"file": ("cv.txt", b"hello", "text/plain")})
+    res = client.post(f"/profile/{p['id']}/cv", files={"file": ("cv.txt", b"hello", "text/plain")}, headers=auth(p))
     assert res.status_code == 400

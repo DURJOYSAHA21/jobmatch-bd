@@ -21,6 +21,12 @@ class ProfileOut(ProfileCreate):
     created_at: datetime
 
 
+class ProfileCreatedOut(ProfileOut):
+    # Shown only once, in the response to POST /profile. The client sends it
+    # back as the X-Profile-Token header on every profile-scoped request.
+    access_token: str
+
+
 class CVParseOut(BaseModel):
     raw_text_preview: str
     skills: list[str]
