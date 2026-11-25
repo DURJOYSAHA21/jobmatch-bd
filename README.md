@@ -143,7 +143,7 @@ GitHub Actions runs them, plus a frontend build, on every push.
 | Area | How it's handled |
 |---|---|
 | Profile privacy | `POST /profile` returns a random token once; every request about that profile must send it as `X-Profile-Token` (403 otherwise). Only a SHA-256 hash is stored |
-| Saved CVs | stored in the database, never in profile responses; download is owner-only and sent with `Cache-Control: no-store`. Uploads are size-capped (`MAX_CV_MB`), must really be a PDF (`%PDF-`), and filenames are sanitised |
+| Saved CVs | stored in the database, never in profile responses; download is owner-only and sent with `Cache-Control: no-store`. Uploads are size-capped (`MAX_CV_MB` per file, `MAX_TOTAL_CV_MB` for all CVs together), must really be a PDF (`%PDF-`), and filenames are sanitised |
 | Google sign-in | the backend checks Google's signature, expiry, issuer and that the ID token was issued for our `GOOGLE_CLIENT_ID`, and requires a verified email. Each signed-in browser gets its own token (hashed in `login_tokens`); signing out revokes only that one |
 | Admin endpoints | `DELETE /jobs/clear` and `/match/debug/self-check` need `X-Admin-Key` = `ADMIN_KEY`; with no `ADMIN_KEY` set they're switched off |
 | Scraping abuse | visitors can trigger `POST /jobs/fetch` once per 30 minutes (`FETCH_COOLDOWN_MINUTES`) |
@@ -160,7 +160,7 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | `POST` | `/auth/google` | anyone with a Google ID token | Sign in: opens, links or creates the account's profile; returns a token for this browser |
 | `POST` | `/auth/logout` | owner | Revoke this browser's sign-in token |
 | `GET` / `PUT` | `/profile/{id}` | owner | Read or update a profile |
-| `POST` | `/profile/{id}/cv` | owner | Upload a PDF CV (max 10 MB); saves it, extracts text and skills |
+| `POST` | `/profile/{id}/cv` | owner | Upload a PDF CV (max 2 MB); saves it, extracts text and skills |
 | `GET` / `DELETE` | `/profile/{id}/cv` | owner | Download / remove the saved CV |
 | `GET` | `/match/{profile_id}` | owner | Ranked matches with breakdown and explanation |
 | `POST` / `GET` | `/shortlist`, `/shortlist/{profile_id}` | owner | Save a job / list saved jobs |

@@ -110,4 +110,10 @@ GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
 
 # Largest CV PDF accepted (MB). CVs are stored in the database (Render's disk
 # is wiped on every deploy), so this also caps how much space each one takes.
-MAX_CV_MB = float(os.getenv("MAX_CV_MB", "10"))
+# A text CV is usually well under 1 MB.
+MAX_CV_MB = float(os.getenv("MAX_CV_MB", "2"))
+
+# All saved CVs together may use at most this much (MB). Anyone can make an
+# anonymous profile, so without a total cap uploads could fill the database
+# (Neon's free tier is 0.5 GB) and take the whole site down.
+MAX_TOTAL_CV_MB = float(os.getenv("MAX_TOTAL_CV_MB", "300"))

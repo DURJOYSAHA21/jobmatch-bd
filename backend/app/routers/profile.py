@@ -2,10 +2,11 @@ import re
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.config import MAX_CV_MB
+from app.config import MAX_CV_MB, MAX_TOTAL_CV_MB
 from app.database import get_db
 from app.nlp.cv_parser import parse_cv
 from app.security import new_profile_token, require_profile_owner
@@ -68,6 +69,18 @@ async def upload_cv(
     # The browser's content type is just a claim; real PDFs start with %PDF-.
     if not file_bytes.startswith(b"%PDF-"):
         raise HTTPException(status_code=400, detail="That file isn't a valid PDF")
+    # Everyone's CVs share one database: refuse new uploads once it's near full.
+    # This profile's current CV is about to be replaced, so it doesn't count.
+    used = (
+        db.query(func.coalesce(func.sum(models.CVFile.size_bytes), 0))
+        .filter(models.CVFile.profile_id != profile.id)
+        .scalar()
+    )
+    if used + len(file_bytes) > MAX_TOTAL_CV_MB * 1024 * 1024:
+        raise HTTPException(
+            status_code=507,
+            detail="CV storage is full right now, so the CV wasn't saved. Please try again later.",
+        )
     try:
         parsed = parse_cv(file_bytes)
     except Exception as exc:

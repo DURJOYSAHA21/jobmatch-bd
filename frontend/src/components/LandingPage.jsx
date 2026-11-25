@@ -43,8 +43,8 @@ export default function LandingPage({
       setError("Please upload a PDF file.");
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setError("File too large. Please upload a PDF under 10MB.");
+    if (file.size > 2 * 1024 * 1024) {
+      setError("File too large. Please upload a PDF under 2MB.");
       return;
     }
 
@@ -318,7 +318,7 @@ export default function LandingPage({
               Drop your CV here or click to browse
             </p>
             <p className="text-sm text-muted">
-              PDF files only · Max 10MB
+              PDF files only · Max 2MB
             </p>
 
             {error && (

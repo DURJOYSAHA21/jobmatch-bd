@@ -434,3 +434,28 @@ device, or remove it.
 
 ---
 
+## Step 9: Cap CV storage so uploads can't fill the database (2026-11-25)
+
+### Why
+
+Anyone can create an anonymous profile, and each profile could store a
+10 MB CV. Neon's free tier is 0.5 GB, so about 50 uploads would fill the
+database and take the whole site down.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/config.py` | `MAX_CV_MB` default 10 → 2 (a text CV is usually well under 1 MB); new `MAX_TOTAL_CV_MB` (default 300) |
+| `backend/app/routers/profile.py` | An upload is refused with 507 "CV storage is full" when all saved CVs plus the new one would pass `MAX_TOTAL_CV_MB`. The uploader's own current CV doesn't count, since it's about to be replaced |
+| `frontend/src/components/LandingPage.jsx` | Checks for 2 MB before uploading |
+| `backend/tests/test_cv_storage.py` | 2 new tests |
+| README, DEPLOY, `.env.example` | New limits |
+
+### Tested
+
+- `python -m pytest`: 117 passed. `npm run build` works.
+- Both new tests failed before the fix and pass after it.
+
+---
+

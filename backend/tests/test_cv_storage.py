@@ -156,3 +156,22 @@ def test_cv_is_there_on_a_second_device_after_google_sign_in(client, monkeypatch
     phone = client.post("/auth/google", json={"credential": "t"}).json()
     assert phone["cv"]["filename"] == "My CV.pdf"
     assert client.get(f"/profile/{phone['id']}/cv", headers=auth(phone)).content == CV
+
+
+# ── Total storage cap: anonymous profiles must not be able to fill the database ──
+
+def test_uploads_stop_when_total_cv_storage_is_full(client, alice, monkeypatch):
+    upload(client, alice)
+    # Room for one CV only: a second profile's upload is refused, nothing saved.
+    monkeypatch.setattr(profile_router, "MAX_TOTAL_CV_MB", len(CV) * 1.5 / 1024 / 1024)
+    bob = make_profile(client, name="Bob")
+    res = upload(client, bob)
+    assert res.status_code == 507
+    assert "storage is full" in res.json()["detail"]
+    assert client.get(f"/profile/{bob['id']}", headers=auth(bob)).json()["cv"] is None
+
+
+def test_replacing_your_own_cv_does_not_count_the_old_one(client, alice, monkeypatch):
+    upload(client, alice)
+    monkeypatch.setattr(profile_router, "MAX_TOTAL_CV_MB", len(CV) * 1.5 / 1024 / 1024)
+    assert upload(client, alice).status_code == 200
