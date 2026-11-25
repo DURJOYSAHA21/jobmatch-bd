@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.config import MATCH_EMAIL_THRESHOLD
+from app.deadlines import is_expired
 from app.nlp.matcher import compute_match
 from app.notifications.email_sender import send_email
 
@@ -21,6 +22,7 @@ def notify_profiles_of_new_jobs(db: Session, new_jobs: list[models.Job]) -> dict
     For every profile with an email, score the new jobs and email a digest
     of those that meet MATCH_EMAIL_THRESHOLD.
     """
+    new_jobs = [job for job in new_jobs if not is_expired(job.deadline)]
     if not new_jobs:
         return {"emails_sent": 0, "profiles_checked": 0}
 
@@ -74,6 +76,8 @@ def _send_match_digest(profile: models.Profile, matches: list) -> bool:
         lines.append(f"• {job.title} @ {job.company} ({score}% match)")
         if job.location:
             lines.append(f"  Location: {job.location}")
+        if job.deadline:
+            lines.append(f"  Apply by: {job.deadline:%d %b %Y}")
         if result.matched_skills:
             lines.append(f"  Skills: {', '.join(result.matched_skills[:8])}")
         if job.source_url:

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
+import DeadlineBadge from "./DeadlineBadge";
 
 const STATUS_LABEL = {
   shortlisted: "Shortlisted",
@@ -77,6 +78,11 @@ export default function Shortlist({ profileId }) {
                   <span> · 📍 {entry.job.location}</span>
                 )}
               </p>
+              {entry.job.deadline && (
+                <div className="mt-1.5">
+                  <DeadlineBadge deadline={entry.job.deadline} />
+                </div>
+              )}
               {entry.job.description && (
                 <p className="text-xs text-muted/70 mt-2 leading-relaxed line-clamp-2">
                   {entry.job.description}

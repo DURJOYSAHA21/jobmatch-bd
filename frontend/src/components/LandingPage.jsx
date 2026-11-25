@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { api } from "../api";
+import GoogleSignInButton from "./GoogleSignInButton";
 
 const FEATURES = [
   {
@@ -20,7 +21,14 @@ const FEATURES = [
   },
 ];
 
-export default function LandingPage({ onProfileReady, onManualEntry }) {
+export default function LandingPage({
+  existingProfile = null, // set right after a Google sign-in created an empty profile
+  onProfileReady,
+  onManualEntry,
+  onGoogleCredential,
+  onSignOut,
+  authError,
+}) {
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadPhase, setUploadPhase] = useState(""); // creating | parsing | done
@@ -44,16 +52,18 @@ export default function LandingPage({ onProfileReady, onManualEntry }) {
     setUploading(true);
 
     try {
-      // Step 1: Create a blank profile
+      // Step 1: Create a blank profile (unless signed in with Google already)
       setUploadPhase("creating");
-      const profile = await api.createProfile({
-        name: "",
-        education: "",
-        skills: "",
-        interests: "",
-        experience: "",
-        location: "",
-      });
+      const profile =
+        existingProfile ??
+        (await api.createProfile({
+          name: "",
+          education: "",
+          skills: "",
+          interests: "",
+          experience: "",
+          location: "",
+        }));
 
       // Step 2: Upload CV to that profile
       setUploadPhase("parsing");
@@ -218,20 +228,37 @@ export default function LandingPage({ onProfileReady, onManualEntry }) {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Header */}
-      <header className="px-6 py-4 flex items-center justify-between animate-slide-down">
+      <header className="px-6 py-4 flex flex-wrap items-center justify-between gap-3 animate-slide-down">
         <div className="flex items-baseline gap-2">
           <h1 className="text-lg font-semibold tracking-tight">
             <span className="text-amber">Job</span>Match BD
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={onManualEntry}
-          className="text-xs text-muted hover:text-ink font-medium py-1.5 px-3 rounded-card border border-line hover:border-ink transition-colors"
-        >
-          Build profile manually
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {existingProfile ? (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="text-xs text-muted hover:text-ink transition-colors"
+            >
+              Sign out
+            </button>
+          ) : (
+            <GoogleSignInButton onCredential={onGoogleCredential} />
+          )}
+          <button
+            type="button"
+            onClick={onManualEntry}
+            className="text-xs text-muted hover:text-ink font-medium py-1.5 px-3 rounded-card border border-line hover:border-ink transition-colors"
+          >
+            Build profile manually
+          </button>
+        </div>
       </header>
+
+      {authError && (
+        <p className="text-sm text-coral text-center px-6 animate-fade-in">{authError}</p>
+      )}
 
       {/* Hero */}
       <main className="flex-1 flex flex-col items-center justify-center px-6 py-12 hero-grid relative">
@@ -253,8 +280,9 @@ export default function LandingPage({ onProfileReady, onManualEntry }) {
               </span>
             </h2>
             <p className="text-base text-muted max-w-lg mx-auto leading-relaxed">
-              Upload your CV and our semantic engine will rank open positions
-              against your real skills — not just keywords.
+              {existingProfile
+                ? `Welcome${existingProfile.name ? `, ${existingProfile.name}` : ""}! You're signed in as ${existingProfile.google_email}. Upload your CV to finish your profile.`
+                : "Upload your CV and our semantic engine will rank open positions against your real skills — not just keywords."}
             </p>
           </div>
 

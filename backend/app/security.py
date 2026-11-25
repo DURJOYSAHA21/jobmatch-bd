@@ -7,6 +7,8 @@ Access checks.
 - Profile owner: creating a profile returns a random token once. Requests
   about that profile must send it as the `X-Profile-Token` header. Only a
   SHA-256 hash of the token is stored, so a database leak doesn't reveal it.
+- Google sign-in (routers/auth.py) gives each signed-in browser its own
+  token, stored as a LoginToken row; it opens the profile the same way.
 """
 import hashlib
 import secrets
@@ -50,11 +52,35 @@ def get_owned_profile(
     profile = db.get(models.Profile, profile_id)
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found")
-    if not profile.access_token_hash or not secrets.compare_digest(
-        hash_token(x_profile_token or ""), profile.access_token_hash
-    ):
+    if not token_opens_profile(profile, x_profile_token, db):
         raise HTTPException(status_code=403, detail="This profile belongs to another browser")
     return profile
+
+
+def token_opens_profile(profile: models.Profile, token: str, db: Session) -> bool:
+    """True for the creating browser's token or any Google sign-in token of this profile."""
+    if not token:
+        return False
+    token_hash = hash_token(token)
+    if profile.access_token_hash and secrets.compare_digest(
+        token_hash.encode(), profile.access_token_hash.encode()
+    ):
+        return True
+    # Looked up by the hash of a 256-bit random token, so the lookup's timing
+    # can't help anyone guess a token.
+    return (
+        db.query(models.LoginToken.id)
+        .filter_by(profile_id=profile.id, token_hash=token_hash)
+        .first()
+        is not None
+    )
+
+
+def new_login_token(profile: models.Profile, db: Session) -> str:
+    """Create a sign-in token for one browser; returns the plain token (caller commits)."""
+    token, token_hash = new_profile_token()
+    db.add(models.LoginToken(profile_id=profile.id, token_hash=token_hash))
+    return token
 
 
 def require_profile_owner(

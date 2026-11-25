@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api, TOKEN_KEY } from "./api";
 import BrowseJobs from "./components/BrowseJobs";
+import GoogleSignInButton, { googleSignOut } from "./components/GoogleSignInButton";
 import JobFeed from "./components/JobFeed";
 import LandingPage from "./components/LandingPage";
 import ProfileForm from "./components/ProfileForm";
@@ -16,6 +17,10 @@ export default function App() {
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [tab, setTab] = useState("feed");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // True right after a Google sign-in created a new, empty profile: show the
+  // CV upload / form before the dashboard.
+  const [onboarding, setOnboarding] = useState(false);
+  const [authError, setAuthError] = useState(null);
 
   // Try to restore a previously-saved profile from localStorage
   useEffect(() => {
@@ -43,20 +48,46 @@ export default function App() {
     localStorage.setItem(STORAGE_KEY, String(saved.id));
     setEditing(shouldEdit);
     setShowManualEntry(false);
+    setOnboarding(false);
   };
 
   const handleSaved = (saved) => {
     setProfile(saved);
     localStorage.setItem(STORAGE_KEY, String(saved.id));
     setEditing(false);
+    setShowManualEntry(false);
+    setOnboarding(false);
   };
 
-  const handleLogout = () => {
+  // Google returned an ID token: exchange it for this account's profile.
+  // An existing profile in this browser is sent along so it isn't lost.
+  const handleGoogleCredential = async (credential) => {
+    setAuthError(null);
+    try {
+      const saved = await api.googleSignIn(credential, profile?.id ?? null);
+      setProfile(saved);
+      localStorage.setItem(STORAGE_KEY, String(saved.id));
+      setEditing(false);
+      setShowManualEntry(false);
+      setOnboarding(saved.is_new);
+    } catch (err) {
+      setAuthError(err.message || "Google sign-in failed. Please try again.");
+    }
+  };
+
+  const handleLogout = async () => {
+    if (profile?.google_email) {
+      // Revoke this browser's token; ignore network errors, we clear it anyway.
+      await api.logout().catch(() => {});
+      googleSignOut();
+    }
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(TOKEN_KEY);
     setProfile(null);
     setEditing(false);
     setShowManualEntry(false);
+    setOnboarding(false);
+    setSidebarOpen(false);
     setTab("feed");
   };
 
@@ -72,18 +103,24 @@ export default function App() {
     );
   }
 
-  // ── Landing page (no profile yet) ──
-  if (!profile?.id && !showManualEntry) {
+  const needsProfile = !profile?.id || onboarding;
+
+  // ── Landing page (no profile yet, or a new Google account to fill in) ──
+  if (needsProfile && !showManualEntry) {
     return (
       <LandingPage
+        existingProfile={onboarding ? profile : null}
         onProfileReady={handleProfileReady}
         onManualEntry={() => setShowManualEntry(true)}
+        onGoogleCredential={handleGoogleCredential}
+        onSignOut={handleLogout}
+        authError={authError}
       />
     );
   }
 
   // ── Manual profile creation (from landing "Build manually") ──
-  if (!profile?.id && showManualEntry) {
+  if (needsProfile && showManualEntry) {
     return (
       <div className="min-h-screen flex flex-col">
         <header className="border-b border-line px-6 py-4 flex items-center justify-between animate-slide-down">
@@ -107,7 +144,7 @@ export default function App() {
               profile against open postings using semantic matching — not just
               keyword search — and rank the ones worth your time.
             </p>
-            <ProfileForm profile={null} onSaved={handleSaved} />
+            <ProfileForm profile={profile?.id ? profile : null} onSaved={handleSaved} />
           </div>
         </main>
       </div>
@@ -273,6 +310,31 @@ export default function App() {
                     </div>
                   )}
 
+                  {profile.google_email ? (
+                    <div>
+                      <p className="text-xs text-muted mb-1">Account</p>
+                      <p className="text-xs text-ink break-all">
+                        Signed in with Google as {profile.google_email}
+                      </p>
+                      <p className="text-[10px] text-muted/70 mt-1">
+                        Your profile and shortlist are saved to this account.
+                        Sign in on any device to see them.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="border border-amber/30 bg-amber/5 rounded-card p-3 flex flex-col gap-2">
+                      <p className="text-xs text-ink font-medium">
+                        Keep your profile on every device
+                      </p>
+                      <p className="text-[10px] text-muted leading-relaxed">
+                        Right now it's only saved in this browser. Sign in with
+                        Google to keep it, even if you clear your browser data.
+                      </p>
+                      <GoogleSignInButton onCredential={handleGoogleCredential} />
+                      {authError && <p className="text-xs text-coral">{authError}</p>}
+                    </div>
+                  )}
+
                   <div className="flex flex-col gap-2 pt-2 border-t border-line">
                     <button
                       type="button"
@@ -286,8 +348,13 @@ export default function App() {
                       onClick={handleLogout}
                       className="text-xs text-coral/70 hover:text-coral underline decoration-line underline-offset-4 self-start"
                     >
-                      Start over
+                      {profile.google_email ? "Sign out" : "Start over"}
                     </button>
+                    {!profile.google_email && (
+                      <p className="text-[10px] text-muted/70">
+                        Without signing in, you can't open this profile again after starting over.
+                      </p>
+                    )}
                   </div>
                 </div>
               )}

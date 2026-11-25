@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict
 
@@ -19,12 +19,29 @@ class ProfileOut(ProfileCreate):
     model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: datetime
+    # Set when the profile is linked to a Google account (read-only: not in
+    # ProfileCreate, so PUT /profile can't change it).
+    google_email: str = ""
 
 
 class ProfileCreatedOut(ProfileOut):
     # Shown only once, in the response to POST /profile. The client sends it
     # back as the X-Profile-Token header on every profile-scoped request.
     access_token: str
+
+
+class GoogleLoginIn(BaseModel):
+    # The ID token (JWT) from Google Identity Services' sign-in callback.
+    credential: str
+    # Optional: the profile this browser already has, to keep it when the
+    # Google account has no profile yet. Needs a matching X-Profile-Token.
+    profile_id: int | None = None
+
+
+class GoogleLoginOut(ProfileCreatedOut):
+    # True when this sign-in created a brand-new, empty profile, so the
+    # frontend can ask for a CV next.
+    is_new: bool
 
 
 class CVParseOut(BaseModel):
@@ -44,6 +61,7 @@ class JobOut(BaseModel):
     location: str
     source_url: str
     created_at: datetime
+    deadline: date | None = None
 
 
 # ---------- Match ----------

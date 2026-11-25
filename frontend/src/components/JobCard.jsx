@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import DeadlineBadge from "./DeadlineBadge";
+
 const BREAKDOWN_LABELS = {
   semantic_similarity: "Semantic similarity",
   skill_overlap: "Skill overlap",
@@ -41,6 +43,11 @@ export default function JobCard({ match, onShortlist, shortlistStatus }) {
               </span>
             )}
           </p>
+          {job.deadline && (
+            <div className="mt-1.5">
+              <DeadlineBadge deadline={job.deadline} />
+            </div>
+          )}
         </div>
 
         {/* Score badge */}

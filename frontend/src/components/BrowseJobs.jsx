@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
+import DeadlineBadge from "./DeadlineBadge";
 
 export default function BrowseJobs({ profileId }) {
   const [jobs, setJobs] = useState(null);
@@ -72,7 +73,7 @@ export default function BrowseJobs({ profileId }) {
         <div>
           <h2 className="text-base font-semibold text-ink">All Jobs</h2>
           <p className="text-xs text-muted mt-0.5">
-            {jobs.length} job{jobs.length === 1 ? "" : "s"} in database
+            {jobs.length} open job{jobs.length === 1 ? "" : "s"}
             {filtered.length !== jobs.length && (
               <span className="text-amber"> · {filtered.length} matching filter</span>
             )}
@@ -98,7 +99,7 @@ export default function BrowseJobs({ profileId }) {
             🔍
           </div>
           <p className="text-sm font-semibold text-ink mb-1">
-            {search ? "No jobs match your search" : "No jobs in database"}
+            {search ? "No jobs match your search" : "No open jobs right now"}
           </p>
           <p className="text-sm text-muted">
             {search
@@ -124,6 +125,11 @@ export default function BrowseJobs({ profileId }) {
                   {job.company}
                   {job.location && <span> · 📍 {job.location}</span>}
                 </p>
+                {job.deadline && (
+                  <div className="mt-1.5">
+                    <DeadlineBadge deadline={job.deadline} />
+                  </div>
+                )}
                 {job.description && (
                   <p className="text-xs text-muted/70 mt-2 leading-relaxed line-clamp-2">
                     {job.description}

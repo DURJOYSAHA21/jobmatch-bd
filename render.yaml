@@ -18,6 +18,10 @@ services:
         sync: false
       - key: ADMIN_KEY
         generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: JOB_MAX_AGE_DAYS
+        value: "45"
       - key: FETCH_COOLDOWN_MINUTES
         value: "30"
       - key: DEFAULT_MATCH_LIMIT

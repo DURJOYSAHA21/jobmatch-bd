@@ -97,3 +97,13 @@ ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 # once per this many minutes, so nobody can make the server scrape in a loop.
 # Requests with the admin key skip the wait.
 FETCH_COOLDOWN_MINUTES = int(os.getenv("FETCH_COOLDOWN_MINUTES", "30"))
+
+# Jobs without a deadline (e.g. LinkedIn cards) are hidden once no fetch has
+# seen them for this many days. Jobs with a deadline close the day after it.
+# 0 = never hide jobs that have no deadline.
+JOB_MAX_AGE_DAYS = int(os.getenv("JOB_MAX_AGE_DAYS", "45"))
+
+# "Sign in with Google": the OAuth 2.0 Web client ID from Google Cloud Console
+# (APIs & Services → Credentials). The frontend needs the same value as
+# VITE_GOOGLE_CLIENT_ID. Empty = Google sign-in is switched off.
+GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()

@@ -32,6 +32,20 @@ export const api = {
 
   getProfile: (id) => request(`/profile/${id}`),
 
+  // Sign in with a Google ID token. If this browser already has a profile,
+  // send its id so the backend can keep it (it checks the token first).
+  googleSignIn: async (credential, currentProfileId = null) => {
+    const profile = await request("/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ credential, profile_id: currentProfileId }),
+    });
+    localStorage.setItem(TOKEN_KEY, profile.access_token);
+    return profile;
+  },
+
+  // Revokes only this browser's sign-in; other devices stay signed in.
+  logout: () => request("/auth/logout", { method: "POST" }),
+
   uploadCV: (id, file) => {
     const form = new FormData();
     form.append("file", file);

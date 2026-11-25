@@ -60,6 +60,8 @@ Tables are created automatically on backend startup.
 | `ADMIN_KEY` | Long random secret for admin endpoints (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Leave empty and they stay switched off |
 | `FETCH_COOLDOWN_MINUTES` | Optional — minutes between visitor-triggered job fetches (default `30`) |
 | `RAPIDAPI_KEY` | Optional — for live JSearch fetch |
+| `GOOGLE_CLIENT_ID` | Optional — turns on "Sign in with Google" (see [Google sign-in](#google-sign-in)) |
+| `JOB_MAX_AGE_DAYS` | Optional — hide jobs with no deadline that no fetch has seen for this many days (default `45`, `0` = never) |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Optional — email alerts |
 
 4. Deploy. Open `https://YOUR-SERVICE.onrender.com/` — expect `{"status":"ok","service":"jobmatch-bd-api"}`.
@@ -86,6 +88,7 @@ Alternatively apply the repo root [`render.yaml`](render.yaml) Blueprint and fil
 | Key | Value |
 |-----|--------|
 | `VITE_API_URL` | `https://YOUR-SERVICE.onrender.com` (no trailing slash) |
+| `VITE_GOOGLE_CLIENT_ID` | Optional — same value as `GOOGLE_CLIENT_ID` on Render |
 
 4. Deploy. Copy the production URL (e.g. `https://jobmatch-bd.vercel.app`).
 5. Back on Render: set `CORS_ORIGINS` to that exact origin (include `https://`), then **Manual Deploy**.
@@ -111,6 +114,29 @@ curl -X POST https://YOUR-SERVICE.onrender.com/jobs/fetch -H "X-Admin-Key: <ADMI
 
 ---
 
+## Google sign-in
+
+Optional. Without it the app works as before (profiles live in one browser).
+
+1. <https://console.cloud.google.com/> → create or pick a project.
+2. **APIs & Services → OAuth consent screen:** External, app name
+   "JobMatch BD", your support email. Scopes: the defaults (`email`,
+   `profile`, `openid`) are all it needs. **Publish** the app, otherwise only
+   listed test users can sign in.
+3. **APIs & Services → Credentials → Create credentials → OAuth client ID →
+   Web application.** Under **Authorized JavaScript origins** add
+   `https://YOUR-APP.vercel.app` and, for local dev, `http://localhost:5173`
+   and `http://localhost` (Google needs both for localhost). No redirect URI
+   is needed.
+4. Copy the client ID (`…apps.googleusercontent.com`) into
+   `GOOGLE_CLIENT_ID` on Render **and** `VITE_GOOGLE_CLIENT_ID` on Vercel,
+   then redeploy both (Vite bakes `VITE_*` values in at build time).
+
+Google doesn't accept wildcard origins, so the button won't work on Vercel
+preview URLs unless you add each one.
+
+---
+
 ## Upgrading an existing deployment
 
 New database columns are added automatically when the backend starts
@@ -122,6 +148,6 @@ needs `ADMIN_KEY` set on Render.
 
 ## Env cheat sheet
 
-**Render (backend):** `DATABASE_URL`, `CORS_ORIGINS`, `PYTHON_VERSION`, `ADMIN_KEY`, optional `FETCH_COOLDOWN_MINUTES`, optional `RAPIDAPI_KEY`, optional SMTP_*  
+**Render (backend):** `DATABASE_URL`, `CORS_ORIGINS`, `PYTHON_VERSION`, `ADMIN_KEY`, optional `GOOGLE_CLIENT_ID`, optional `JOB_MAX_AGE_DAYS`, optional `FETCH_COOLDOWN_MINUTES`, optional `RAPIDAPI_KEY`, optional SMTP_*  
 
-**Vercel (frontend):** `VITE_API_URL`
+**Vercel (frontend):** `VITE_API_URL`, optional `VITE_GOOGLE_CLIENT_ID`

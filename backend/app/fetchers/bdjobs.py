@@ -17,6 +17,8 @@ from urllib.parse import urljoin
 import httpx
 from bs4 import BeautifulSoup
 
+from app.deadlines import find_deadline_in_text, parse_date
+
 BASE_URL = "https://jobs.bdjobs.com"
 SEARCH_URL = f"{BASE_URL}/jobsearch.asp"
 
@@ -105,6 +107,7 @@ def _parse_listing_page(html: str) -> list[dict]:
             company = ""
             location = ""
             description = ""
+            deadline = None
 
             if container:
                 # Look for company name — usually in a separate element
@@ -131,6 +134,8 @@ def _parse_listing_page(html: str) -> list[dict]:
 
                 # Get full text of container as description
                 full_text = container.get_text(" ", strip=True)
+                # Listing cards show e.g. "Deadline: 30 Nov 2026".
+                deadline = find_deadline_in_text(full_text)
                 if len(full_text) > len(title) + 20:
                     description = full_text[:1000]
 
@@ -140,6 +145,7 @@ def _parse_listing_page(html: str) -> list[dict]:
                 "description": _clean_text(description),
                 "location": _clean_text(location) or "Bangladesh",
                 "source_url": source_url,
+                "deadline": deadline,
                 "source": "bdjobs",
             })
 
@@ -182,6 +188,7 @@ def _parse_jsonld(soup: BeautifulSoup) -> list[dict]:
                     "description": item.get("description", "").strip()[:2000],
                     "location": address.get("addressLocality", "Bangladesh"),
                     "source_url": item.get("url", ""),
+                    "deadline": parse_date(item.get("validThrough")),
                     "source": "bdjobs",
                 })
         except Exception:

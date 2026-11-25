@@ -1,6 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -16,6 +16,10 @@ class Job(Base):
     location: Mapped[str] = mapped_column(String(200), default="")
     source_url: Mapped[str] = mapped_column(String(500), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Last day to apply, when the source says (see app/deadlines.py).
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Last time a fetch saw this posting still listed. NULL = only created_at.
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Profile(Base):
@@ -32,11 +36,42 @@ class Profile(Base):
     # SHA-256 of the secret token given out once at creation (see app/security.py).
     # NULL for profiles created before tokens existed: those can't be opened.
     access_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Google account ("sub" claim, stable per account) once the user signs in
+    # with Google. Unique: one Google account = one profile.
+    google_sub: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, unique=True, index=True
+    )
+    # Shown as "Signed in as …". Separate from `email`, which is the opt-in
+    # address for match alerts, so signing in doesn't subscribe anyone.
+    google_email: Mapped[str] = mapped_column(String(255), default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     shortlist_entries: Mapped[list["Shortlist"]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
     )
+    login_tokens: Mapped[list["LoginToken"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
+
+
+class LoginToken(Base):
+    """
+    One per signed-in browser of a Google account.
+
+    A profile's own access_token_hash only works for the browser that created
+    it. Signing in with Google on a phone and a laptop gives each its own
+    token here, so signing out on one doesn't sign out the other. Only the
+    SHA-256 is stored, like access_token_hash.
+    """
+
+    __tablename__ = "login_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    profile: Mapped["Profile"] = relationship(back_populates="login_tokens")
 
 
 class Shortlist(Base):

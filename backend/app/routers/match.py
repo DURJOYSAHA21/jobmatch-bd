@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.config import DEFAULT_MATCH_LIMIT
 from app.database import get_db
+from app.deadlines import open_jobs_filter
 from app.nlp import embeddings
 from app.nlp.matcher import compute_match, profile_full_text
 from app.security import require_admin, require_profile_owner
@@ -57,12 +58,15 @@ def get_matches(
     profile: models.Profile = Depends(require_profile_owner),
     db: Session = Depends(get_db),
 ):
-    jobs = db.query(models.Job).all()
+    # Closed jobs (deadline passed, or not seen for JOB_MAX_AGE_DAYS) are
+    # never worth ranking: nobody can apply any more.
+    jobs = db.query(models.Job).filter(open_jobs_filter()).all()
     if not jobs:
-        raise HTTPException(
-            status_code=404,
-            detail="No jobs in the database yet — call POST /jobs/seed first.",
-        )
+        if db.query(models.Job).count():
+            detail = "No open jobs in the database right now: every job's deadline has passed. Fetch more jobs."
+        else:
+            detail = "No jobs in the database yet — call POST /jobs/seed first."
+        raise HTTPException(status_code=404, detail=detail)
 
     # Encode every job description in ONE batched call before scoring.
     # Without this, scoring N jobs costs N separate model encodes, which is

@@ -7,7 +7,7 @@ from sqlalchemy import inspect, text
 
 from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
 from app.database import Base, engine
-from app.routers import jobs, match, profile, shortlist
+from app.routers import auth, jobs, match, profile, shortlist
 
 logger = logging.getLogger("jobmatch")
 
@@ -26,6 +26,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(profile.router)
 app.include_router(jobs.router)
 app.include_router(match.router)
@@ -35,18 +36,47 @@ app.include_router(shortlist.router)
 def _ensure_schema():
     """create_all won't add new columns to existing tables — patch those here."""
     Base.metadata.create_all(bind=engine)
-    insp = inspect(engine)
-    if "profiles" not in insp.get_table_names():
-        return
-    columns = {col["name"] for col in insp.get_columns("profiles")}
-    if "email" not in columns:
+    tables = set(inspect(engine).get_table_names())
+
+    _add_missing_columns(
+        "profiles",
+        tables,
+        {
+            "email": "VARCHAR(255) DEFAULT ''",
+            "access_token_hash": "VARCHAR(64)",
+            "google_sub": "VARCHAR(255)",
+            "google_email": "VARCHAR(255) DEFAULT ''",
+        },
+    )
+    _add_missing_columns(
+        "jobs",
+        tables,
+        {
+            # NULL = no known deadline: old rows stay visible.
+            "deadline": "DATE",
+            "last_seen_at": "TIMESTAMP",
+        },
+    )
+    if "profiles" in tables:
+        # ADD COLUMN can't carry UNIQUE on SQLite, so enforce it with an index.
+        # IF NOT EXISTS works on both SQLite and Postgres.
         with engine.begin() as conn:
             conn.execute(
-                text("ALTER TABLE profiles ADD COLUMN email VARCHAR(255) DEFAULT ''")
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_profiles_google_sub "
+                    "ON profiles (google_sub)"
+                )
             )
-    if "access_token_hash" not in columns:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE profiles ADD COLUMN access_token_hash VARCHAR(64)"))
+
+
+def _add_missing_columns(table: str, tables: set[str], columns: dict[str, str]) -> None:
+    if table not in tables:
+        return
+    existing = {col["name"] for col in inspect(engine).get_columns(table)}
+    for name, ddl in columns.items():
+        if name not in existing:
+            with engine.begin() as conn:
+                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
 
 def _preload_model():

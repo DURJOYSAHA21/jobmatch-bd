@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.config import FETCH_COOLDOWN_MINUTES
 from app.database import get_db
+from app.deadlines import is_expired, open_jobs_filter, parse_date
 from app.fetchers.manager import fetch_and_store
 from app.security import is_admin, require_admin
 
@@ -22,10 +23,17 @@ _last_fetch_at: float | None = None
 
 
 @router.get("", response_model=list[schemas.JobOut])
-def list_jobs(skip: int = 0, limit: int = 500, db: Session = Depends(get_db)):
+def list_jobs(
+    skip: int = 0,
+    limit: int = 500,
+    include_closed: bool = Query(False, description="Also list jobs whose deadline has passed."),
+    db: Session = Depends(get_db),
+):
+    query = db.query(models.Job)
+    if not include_closed:
+        query = query.filter(open_jobs_filter())
     return (
-        db.query(models.Job)
-        .order_by(models.Job.created_at.desc())
+        query.order_by(models.Job.created_at.desc())
         .offset(skip)
         .limit(min(limit, 1000))
         .all()
@@ -34,9 +42,11 @@ def list_jobs(skip: int = 0, limit: int = 500, db: Session = Depends(get_db)):
 
 @router.get("/count")
 def job_count(db: Session = Depends(get_db)):
-    """Quick endpoint to check how many jobs are in the database."""
-    count = db.query(models.Job).count()
-    return {"count": count}
+    """How many open jobs there are (`count`), and how many in total incl. closed."""
+    return {
+        "count": db.query(models.Job).filter(open_jobs_filter()).count(),
+        "total": db.query(models.Job).count(),
+    }
 
 
 @router.get("/{job_id}", response_model=schemas.JobOut)
@@ -67,12 +77,16 @@ def seed_jobs(db: Session = Depends(get_db)):
     with open(SEED_CSV_PATH, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
         for row in reader:
+            deadline = parse_date(row.get("deadline"))
+            if is_expired(deadline):
+                continue
             job = models.Job(
                 title=row["title"],
                 company=row["company"],
                 description=row["description"],
                 location=row["location"],
                 source_url=row.get("source_url", ""),
+                deadline=deadline,
             )
             db.add(job)
             seeded.append(job)

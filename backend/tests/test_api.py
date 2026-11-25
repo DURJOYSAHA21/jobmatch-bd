@@ -15,7 +15,7 @@ def test_seed_loads_16_jobs_once(client):
         "status": "seeded", "jobs_added": 16,
         "notifications": {"emails_sent": 0, "profiles_checked": 0},
     }
-    assert client.get("/jobs/count").json() == {"count": 16}
+    assert client.get("/jobs/count").json() == {"count": 16, "total": 16}
     assert client.post("/jobs/seed").json()["status"] == "skipped"
 
 

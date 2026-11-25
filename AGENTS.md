@@ -36,10 +36,12 @@ CI (`.github/workflows/ci.yml`) runs `pytest` and `npm run build` on every push.
 backend/app/
   main.py            app, CORS, startup: _ensure_schema() + model preload thread
   config.py          every env var (read once at import)
-  security.py        require_admin, require_profile_owner, profile tokens
-  models.py          Job, Profile, Shortlist
+  security.py        require_admin, require_profile_owner, profile + login tokens
+  google_auth.py     verify a Google ID token (google-auth)
+  deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
+  models.py          Job, Profile, Shortlist, LoginToken
   schemas.py         Pydantic request/response models
-  routers/           profile, jobs, match, shortlist
+  routers/           auth (Google sign-in), profile, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
   fetchers/          linkedin, jsearch, bdjobs, manager (dedupe + insert + alerts)
   notifications/     email digests for new matching jobs
@@ -48,8 +50,10 @@ backend/tests/       pytest; conftest.py fakes the embedding model
 backend/scripts/     manual network checks (not tests; they call real APIs)
 frontend/src/
   api.js             every backend call; adds the X-Profile-Token header
-  App.jsx            profile restore from localStorage, tabs
-  components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist
+  App.jsx            profile restore from localStorage, Google sign-in, tabs
+  deadline.js        "Closes in 3 days" labels (Asia/Dhaka dates)
+  components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist,
+                     GoogleSignInButton, DeadlineBadge
 ```
 
 ## Rules
@@ -62,8 +66,13 @@ frontend/src/
   the id is in the body. Never `db.get(models.Profile, id)` directly in a route.
 - **Routes that change everyone's data or show internals** use
   `dependencies=[Depends(require_admin)]`.
-- **Never return `access_token_hash`.** The plain token is returned only by
-  `POST /profile` (`ProfileCreatedOut`).
+- **Never return `access_token_hash`, `google_sub` or login token hashes.**
+  The plain token is returned only by `POST /profile` and `POST /auth/google`.
+- **Job lists shown to users filter with `open_jobs_filter()`** (from
+  `app/deadlines.py`) so closed jobs never appear. The shortlist is the
+  exception: it keeps closed jobs on purpose.
+- **Tests never call Google:** monkeypatch `auth.verify_google_credential`
+  (see `tests/test_google_auth.py`).
 - Compare secrets with `secrets.compare_digest` on **bytes**. On `str` it
   raises for non-ASCII input, which turns a 403 into a 500.
 - **Don't commit** `.env`, `*.db`, or real keys. `.env.example` lists every

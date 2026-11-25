@@ -11,6 +11,7 @@ Sign up: https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch
 import httpx
 
 from app.config import RAPIDAPI_KEY
+from app.deadlines import date_from_timestamp, parse_date
 
 JSEARCH_HOST = "jsearch.p.rapidapi.com"
 JSEARCH_URL = f"https://{JSEARCH_HOST}/search"
@@ -88,6 +89,7 @@ async def fetch_jsearch_jobs(
                         "description": (item.get("job_description") or "").strip(),
                         "location": _build_location(item),
                         "source_url": item.get("job_apply_link") or "",
+                        "deadline": _deadline(item),
                         "source": "jsearch",
                     })
 
@@ -115,3 +117,10 @@ def _build_location(item: dict) -> str:
     if not loc:
         loc = country if country else "Bangladesh"
     return loc
+
+
+def _deadline(item: dict):
+    """JSearch gives the offer's expiry as a timestamp and/or an ISO string."""
+    return date_from_timestamp(item.get("job_offer_expiration_timestamp")) or parse_date(
+        item.get("job_offer_expiration_datetime_utc")
+    )

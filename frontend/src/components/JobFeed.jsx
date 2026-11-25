@@ -87,14 +87,17 @@ export default function JobFeed({ profileId }) {
   }
 
   // ── No jobs in database ──
-  if (error?.includes("No jobs in the database")) {
+  // Also when every job has closed: the backend says "No open jobs in the database".
+  if (/^No (open )?jobs in the database/.test(error || "")) {
     return (
       <div className="border border-line rounded-card p-10 text-center flex flex-col items-center gap-5 animate-scale-in">
         <div className="w-14 h-14 rounded-2xl bg-surface2 flex items-center justify-center text-2xl">
           📋
         </div>
         <div>
-          <p className="text-sm font-semibold text-ink mb-1">No jobs loaded yet</p>
+          <p className="text-sm font-semibold text-ink mb-1">
+            {error.startsWith("No open") ? "Every job's deadline has passed" : "No jobs loaded yet"}
+          </p>
           <p className="text-sm text-muted max-w-md">
             Fetch real Bangladesh jobs from the internet, or load sample data to try the matching engine.
           </p>
@@ -119,16 +122,19 @@ export default function JobFeed({ profileId }) {
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={handleSeed}
-            disabled={seeding}
-            className="text-sm px-5 py-2.5 rounded-card border border-line
-                       text-muted hover:text-ink hover:border-ink
-                       transition-colors disabled:opacity-50"
-          >
-            {seeding ? "Loading..." : "Load sample jobs instead"}
-          </button>
+          {/* Samples only load into an empty database, so hide this when jobs exist but have closed. */}
+          {!error.startsWith("No open") && (
+            <button
+              type="button"
+              onClick={handleSeed}
+              disabled={seeding}
+              className="text-sm px-5 py-2.5 rounded-card border border-line
+                         text-muted hover:text-ink hover:border-ink
+                         transition-colors disabled:opacity-50"
+            >
+              {seeding ? "Loading..." : "Load sample jobs instead"}
+            </button>
+          )}
         </div>
 
         {fetchResult && (

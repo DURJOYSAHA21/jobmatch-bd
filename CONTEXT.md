@@ -59,9 +59,12 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 ```
 
 **Data model** (`backend/app/models.py`):
-- `Job`: title, company, description, location, source_url, created_at
-- `Profile`: name, email, education, skills (comma text), interests,
-  experience, location, access_token_hash, created_at
+- `Job`: title, company, description, location, source_url, created_at,
+  deadline (nullable), last_seen_at (last fetch that still listed it)
+- `Profile`: name, email (alerts opt-in), education, skills (comma text),
+  interests, experience, location, access_token_hash, google_sub,
+  google_email, created_at
+- `LoginToken`: profile_id, token_hash, created_at (one per signed-in browser)
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
 
 ## Key decisions and why
@@ -79,14 +82,22 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
 | Schema changes in `_ensure_schema()`, not Alembic | Only a few columns so far; nothing extra to run on deploy | Doesn't scale to complex migrations |
 | SQLite locally, Postgres in production | No setup to run locally | Small SQL differences possible; keep queries in SQLAlchemy |
+| Google sign-in alongside anonymous profiles, not instead | Nobody is forced to make an account to try it; signing in later keeps the browser's profile | Two ways in to keep secure |
+| Token per signed-in browser (`login_tokens`), not one per profile | Signing out on the laptop doesn't sign out the phone | One more table |
+| Google email kept apart from the alerts email | Signing in must not subscribe anyone to emails | The user types their alert email even though Google knows it |
+| Hide closed jobs by filtering, not deleting | Shortlists keep a record of jobs applied to; a re-posted job can reopen | Old rows stay in the database |
+| Jobs without a deadline expire by "last seen", not "created" | A LinkedIn job still listed weeks later is still open | Needs fetches to keep them; no fetches for 45 days hides them all |
 | Ingestion kept separate from matching | Data sources can change without touching the NLP | — |
 
-## Current state (2026-11-10)
+## Current state (2026-11-25)
 
 - **Live:** <https://jobmatch-bd.vercel.app> (API: <https://jobmatch-bd.onrender.com>).
   About 100 jobs, mostly from LinkedIn's public listings plus the 16 samples.
-- **Tests:** 49 pytest tests (NLP and scoring, API flow, admin protection, profile
-  privacy), run by GitHub Actions together with a frontend build.
+- **Tests:** 96 pytest tests (NLP and scoring, API flow, admin protection, profile
+  privacy, Google sign-in, job deadlines), run by GitHub Actions together with
+  a frontend build.
+- **Accounts:** optional Google sign-in (CHANGES.md step 7); needs
+  `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` set to switch on.
 - **Security:** see CHANGES.md steps 2–3 (admin key, fetch cooldown,
   per-profile tokens).
 
@@ -101,6 +112,7 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
   in memory only). That's fine for ~100 jobs; precompute and store them for
   thousands.
 - **Simple heuristics:** education and experience are keyword checks.
+- **Accounts are Google-only:** no email/password sign-in.
 - **Unverified emails:** alert emails aren't verified, so someone could
   enter another person's address. Add confirmation before relying on alerts.
 - **Single process:** the fetch cooldown is in memory.

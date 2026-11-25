@@ -313,3 +313,73 @@ uncovered the scoring bugs fixed in step 5.
   reason, e.g. why the model loads in a background thread.
 
 ---
+
+## Step 7: Sign in with Google, hide jobs past their deadline (2026-11-25)
+
+### Why
+
+- **Profiles were lost too easily.** A profile lived only in the browser that
+  made it (a token in `localStorage`). Clearing browser data, a new phone or
+  a second laptop meant starting again, shortlist included.
+- **Closed jobs kept showing.** Matches and All Jobs listed every job ever
+  fetched, including ones whose application deadline had already passed.
+  Nothing stored a deadline at all.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/routers/auth.py` | **New.** `POST /auth/google` takes the Google ID token and opens the account's profile, links this browser's existing profile (only with its token), or creates an empty one (`is_new`). `POST /auth/logout` revokes this browser's token only |
+| `backend/app/google_auth.py` | **New.** Verifies the ID token with `google-auth`: signature, expiry, issuer, audience = our client ID, verified email |
+| `backend/app/security.py` | A profile opens with its creation token **or** any of its `LoginToken`s; `new_login_token()` |
+| `backend/app/deadlines.py` | **New.** `open_jobs_filter()` (deadline not passed in Bangladesh time; no deadline → seen in a fetch within `JOB_MAX_AGE_DAYS`), date parsing for "30 Nov 2026", "Nov 30, 2026", "30/11/2026", ISO, timestamps |
+| `backend/app/models.py`, `main.py` | `Job.deadline`, `Job.last_seen_at`, `Profile.google_sub` (unique), `Profile.google_email`, new `login_tokens` table; columns and the unique index added in `_ensure_schema()` |
+| `backend/app/routers/jobs.py`, `match.py` | Only open jobs in `GET /jobs` (`?include_closed=true` for all), `/jobs/count` (`count` open, `total` all) and matches; a clear 404 when every job has closed |
+| `backend/app/fetchers/*` | JSearch expiry and BDjobs "Deadline:" text / JSON-LD `validThrough` are saved. A re-fetched job gets `last_seen_at` refreshed and a later deadline if it was extended; already-closed jobs aren't inserted |
+| `backend/app/notifications/alerts.py` | No alerts for closed jobs; digests show "Apply by" |
+| `backend/requirements*.txt` | `google-auth`, `requests` |
+| `frontend/src/components/GoogleSignInButton.jsx` | **New.** Loads Google Identity Services and renders its button |
+| `frontend/src/App.jsx`, `LandingPage.jsx`, `api.js` | Sign-in on the landing page and in the profile panel ("Keep your profile on every device"); a new account goes to CV upload first; "Sign out" for Google accounts |
+| `frontend/src/deadline.js`, `components/DeadlineBadge.jsx` | "Closes today / in 3 days / Apply by 6 Dec / Closed" on job cards, All Jobs and the shortlist |
+| `backend/tests/test_google_auth.py`, `test_deadlines.py` | **New**, 47 tests |
+| README, DEPLOY, CONTEXT, AGENTS, `.env.example` ×2, `render.yaml` | New env vars, Google Cloud setup, API table, data model |
+
+### Tested
+
+- `python -m pytest`: 96 passed (49 before). `npm run build` works.
+- Tried to break it: invalid / empty / missing credential (401 / 422);
+  sign-in switched off (503); linking someone else's profile with my own
+  token (gets a new profile instead, theirs untouched); a stale profile id;
+  linking a profile already tied to another Google account (409, nothing
+  changed); setting `google_sub` / `google_email` through `PUT /profile`
+  (ignored); logout with no or a bogus token (harmless); a deadline of
+  "31 Feb" or "ASAP" (treated as no deadline).
+- Migration: a SQLite database made by the previous version upgraded in
+  place, twice (idempotent); old jobs stay visible, old profiles keep working.
+- In a browser with Google's script stubbed: sign in → CV/form onboarding →
+  dashboard; a second device opens the same profile; signing out on one
+  leaves the other signed in. Deadline badges render; a closed job is gone.
+- The real verifier rejects a forged token (401).
+
+### Upgrading
+
+1. Create an OAuth client and set `GOOGLE_CLIENT_ID` (Render) and
+   `VITE_GOOGLE_CLIENT_ID` (Vercel); see DEPLOY.md → Google sign-in. Without
+   them everything works as before, just without the button.
+2. After deploying, press **Fetch more jobs** once (or call it with the admin
+   key). Existing LinkedIn jobs have no `last_seen_at`, so ones fetched more
+   than 45 days ago are hidden until a fetch sees them again.
+
+### Learn
+
+- **Verify ID tokens on the server, and check the audience.** A Google token
+  is a signed JWT, but a valid token made for *another* site is still valid;
+  only the `aud` check stops it being replayed here.
+- **Signing in isn't consent to email.** The Google email is stored apart
+  from the alerts address.
+- **A date has a time zone.** "Deadline 25 Nov" means the end of the 25th in
+  Dhaka, not in UTC on a server somewhere else.
+- **"Not seen lately" is a usable proxy** when a source gives no deadline.
+
+---
+

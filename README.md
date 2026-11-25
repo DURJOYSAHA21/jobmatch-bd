@@ -28,8 +28,14 @@ can take about a minute while the server wakes up.
 - **Shortlist:** save jobs to come back to
 - **Email alerts (optional):** when new jobs arrive, profiles with an email
   address get a digest of jobs scoring at least 50
-- **Private profiles without sign-up:** each profile gets a secret token, so
-  only the browser that created it can open it
+- **Sign in with Google (optional):** your profile and shortlist are saved to
+  your Google account, so they're there on any device and survive clearing
+  browser data
+- **Private profiles without sign-up:** you can still skip sign-in; each
+  profile then gets a secret token, so only the browser that created it can
+  open it
+- **Closed jobs are hidden:** jobs whose deadline has passed drop out of
+  Matches, All Jobs and email alerts; open ones show "Closes in 3 days"
 
 ## Screenshots
 
@@ -124,8 +130,9 @@ pip install -r requirements-dev.txt   # no PyTorch needed
 python -m pytest
 ```
 
-49 tests cover skill extraction, every scoring signal, the API flow, admin
-protection and profile privacy. They use a throwaway SQLite database and
+96 tests cover skill extraction, every scoring signal, the API flow, admin
+protection, profile privacy, Google sign-in and job deadlines (Google is
+faked, never called). They use a throwaway SQLite database and
 replace the embedding model with a small fake, so they run in a few seconds.
 GitHub Actions runs them, plus a frontend build, on every push.
 
@@ -134,6 +141,7 @@ GitHub Actions runs them, plus a frontend build, on every push.
 | Area | How it's handled |
 |---|---|
 | Profile privacy | `POST /profile` returns a random token once; every request about that profile must send it as `X-Profile-Token` (403 otherwise). Only a SHA-256 hash is stored |
+| Google sign-in | the backend checks Google's signature, expiry, issuer and that the ID token was issued for our `GOOGLE_CLIENT_ID`, and requires a verified email. Each signed-in browser gets its own token (hashed in `login_tokens`); signing out revokes only that one |
 | Admin endpoints | `DELETE /jobs/clear` and `/match/debug/self-check` need `X-Admin-Key` = `ADMIN_KEY`; with no `ADMIN_KEY` set they're switched off |
 | Scraping abuse | visitors can trigger `POST /jobs/fetch` once per 30 minutes (`FETCH_COOLDOWN_MINUTES`) |
 | Secrets | compared in constant time; `.env` files are git-ignored |
@@ -146,11 +154,13 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | Method | Path | Access | What it does |
 |---|---|---|---|
 | `POST` | `/profile` | anyone | Create a profile; returns its `access_token` once |
+| `POST` | `/auth/google` | anyone with a Google ID token | Sign in: opens, links or creates the account's profile; returns a token for this browser |
+| `POST` | `/auth/logout` | owner | Revoke this browser's sign-in token |
 | `GET` / `PUT` | `/profile/{id}` | owner | Read or update a profile |
 | `POST` | `/profile/{id}/cv` | owner | Upload a PDF CV; extracts text and skills |
 | `GET` | `/match/{profile_id}` | owner | Ranked matches with breakdown and explanation |
 | `POST` / `GET` | `/shortlist`, `/shortlist/{profile_id}` | owner | Save a job / list saved jobs |
-| `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs |
+| `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs (open ones only; `?include_closed=true` for all) |
 | `POST` | `/jobs/seed` | anyone | Load the sample jobs (only into an empty table) |
 | `POST` | `/jobs/fetch?source=` | anyone, rate-limited | Fetch new jobs from `linkedin`, `jsearch` or `bdjobs` (or all) |
 | `DELETE` | `/jobs/clear` | admin | Remove all jobs |
@@ -170,6 +180,12 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 
 New jobs are de-duplicated by title + company before they're saved.
 
+**Deadlines:** JSearch gives an expiry date and BDjobs shows "Deadline: …"
+on its listings; both are stored. A job closes the day after its deadline
+(Bangladesh time). LinkedIn cards have no deadline, so a job without one is
+hidden once no fetch has seen it for `JOB_MAX_AGE_DAYS` (default 45). Closed
+jobs stay in your shortlist, marked "Closed".
+
 LinkedIn and BDjobs don't offer a public API for this, and their terms limit
 automated collection. These fetchers are for learning and demonstration. A
 production version should use an official or licensed feed.
@@ -182,12 +198,17 @@ Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short:
 - **Frontend:** `frontend/` on Vercel, with `VITE_API_URL` set to the Render URL.
 - **CORS:** `CORS_ORIGINS` on Render must be the Vercel URL.
 - **Admin:** set `ADMIN_KEY` on Render to a long random value.
+- **Google sign-in (optional):** an OAuth client ID in `GOOGLE_CLIENT_ID`
+  (Render) and `VITE_GOOGLE_CLIENT_ID` (Vercel).
 
 ## Known limitations
 
-- **No user accounts.** A profile belongs to the browser that created it
-  (its token is kept in `localStorage`); clearing browser data or switching
-  devices means making a new profile.
+- **Accounts need Google.** Without signing in, a profile belongs to the
+  browser that created it; clearing browser data loses it. There's no
+  email/password sign-in.
+- **Jobs without a deadline are guessed closed** after `JOB_MAX_AGE_DAYS`
+  without being seen in a fetch, so the "Fetch more jobs" button needs
+  pressing now and then to keep them.
 - **Alert emails aren't verified,** so double opt-in is needed before relying on alerts.
 - **Embeddings are computed on every match request.** That's fine for ~100
   jobs. For thousands, job embeddings should be computed once when the job is
