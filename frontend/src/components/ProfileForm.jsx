@@ -107,7 +107,7 @@ export default function ProfileForm({ profile, onSaved }) {
         <div className="flex items-center gap-2 mb-1">
           <span className="text-base">📄</span>
           <span className="text-xs font-semibold text-ink">
-            Upload CV (PDF)
+            {profile?.cv ? "Replace your CV (PDF)" : "Upload CV (PDF)"}
           </span>
         </div>
         <input
@@ -132,7 +132,7 @@ export default function ProfileForm({ profile, onSaved }) {
           <p className="text-xs text-coral animate-fade-in">✗ {cvStatus.message}</p>
         )}
         <p className="text-[10px] text-muted/60">
-          Skills and education will be auto-extracted and merged into your profile.
+          Your CV is saved to your profile. Skills and education are auto-extracted and merged in.
         </p>
       </div>
 

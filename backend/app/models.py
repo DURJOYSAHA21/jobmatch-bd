@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -52,6 +52,31 @@ class Profile(Base):
     login_tokens: Mapped[list["LoginToken"]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
     )
+    cv: Mapped["CVFile | None"] = relationship(
+        back_populates="profile", cascade="all, delete-orphan", uselist=False
+    )
+
+
+class CVFile(Base):
+    """
+    The profile's uploaded CV: the PDF itself plus the text extracted from it.
+
+    Kept in the database, not on disk: Render's free disk is wiped on every
+    deploy and restart. One CV per profile; uploading again replaces it.
+    """
+
+    __tablename__ = "cv_files"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), unique=True, index=True)
+    filename: Mapped[str] = mapped_column(String(255), default="cv.pdf")
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    # deferred: loading a profile (every request) must not pull megabytes of PDF.
+    content: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)
+    text: Mapped[str] = mapped_column(Text, default="", deferred=True)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    profile: Mapped["Profile"] = relationship(back_populates="cv")
 
 
 class LoginToken(Base):

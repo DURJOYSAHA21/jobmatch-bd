@@ -383,3 +383,54 @@ uncovered the scoring bugs fixed in step 5.
 
 ---
 
+## Step 8: Save uploaded CVs in the database (2026-11-25)
+
+### Why
+
+Profiles and shortlists were already in the database (Neon Postgres), but
+the CV itself was thrown away after its skills were extracted. People
+couldn't see which CV their profile came from, download it on another
+device, or remove it.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py` | **New `CVFile` table**: one per profile, the PDF bytes, extracted text, filename, size, upload time. `content` and `text` are deferred so a profile load doesn't pull the PDF. Created by `create_all`, no `ALTER` needed |
+| `backend/app/routers/profile.py` | `POST /profile/{id}/cv` now saves (or replaces) the CV. It refuses files over `MAX_CV_MB` (413), files that don't start with `%PDF-` (400), and returns 400 instead of a 500 for an unreadable PDF. New `GET` (download) and `DELETE` on the same path, owner only. Filenames are sanitised before going into the download header |
+| `backend/app/schemas.py` | `ProfileOut.cv`: filename, size, upload date, never the content |
+| `backend/app/config.py` | `MAX_CV_MB` (default 10, same as the frontend's limit) |
+| `frontend/src/components/SavedCV.jsx` | **New.** "CV" card in the profile panel: name, size, date, Download, Remove |
+| `frontend/src/api.js` | `downloadCV` (fetches with the token, then saves the blob), `deleteCV` |
+| `frontend/src/components/ProfileForm.jsx` | "Replace your CV" when one is saved |
+| `backend/tests/test_cv_storage.py` | **New**, 19 tests with a real generated PDF |
+| README, CONTEXT, AGENTS, DEPLOY, `.env.example` | New endpoints, table, env var |
+
+### Tested
+
+- `python -m pytest`: 115 passed. `npm run build` works.
+- Tried to break it: another user's token, no token, a guessed token
+  (403 for download and delete); a file over the limit (413, nothing saved);
+  plain text, an empty file and an .exe renamed to PDF (400); a file that
+  starts like a PDF but is garbage (400, not 500); filenames with quotes and
+  newlines (header injection), `../` paths, Windows paths and Bengali text.
+- Upload twice → still one row, the newer file. Delete → 404 on download,
+  skills kept, deleting again is harmless.
+- Google sign-in on a second device sees and downloads the same CV.
+- In a browser: upload from the landing page → the CV card shows →
+  Download gives back the identical file → still there after reload →
+  Remove clears it.
+
+### Learn
+
+- **Free hosting disks are temporary.** Render wipes its filesystem on each
+  deploy, so anything users upload has to go to the database or object storage.
+- **Don't trust the content type.** The browser says whatever the file name
+  suggests; the first bytes say what the file is.
+- **User-supplied names end up in headers.** A quote or newline in a
+  filename can break `Content-Disposition`; sanitise before using it.
+- **`deferred` columns** keep large blobs out of every query that only
+  needs the small fields.
+
+---
+

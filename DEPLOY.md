@@ -60,6 +60,7 @@ Tables are created automatically on backend startup.
 | `ADMIN_KEY` | Long random secret for admin endpoints (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Leave empty and they stay switched off |
 | `FETCH_COOLDOWN_MINUTES` | Optional — minutes between visitor-triggered job fetches (default `30`) |
 | `RAPIDAPI_KEY` | Optional — for live JSearch fetch |
+| `MAX_CV_MB` | Optional — largest CV upload in MB (default `10`); CVs are stored in the database |
 | `GOOGLE_CLIENT_ID` | Optional — turns on "Sign in with Google" (see [Google sign-in](#google-sign-in)) |
 | `JOB_MAX_AGE_DAYS` | Optional — hide jobs with no deadline that no fetch has seen for this many days (default `45`, `0` = never) |
 | `SMTP_HOST` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Optional — email alerts |

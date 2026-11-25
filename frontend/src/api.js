@@ -4,7 +4,7 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 // browser read or change that profile if the token is sent back.
 export const TOKEN_KEY = "jobmatch-bd:profile-token";
 
-async function request(path, options = {}) {
+async function send(path, options = {}) {
   const headers = options.body instanceof FormData ? {} : { "Content-Type": "application/json" };
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers["X-Profile-Token"] = token;
@@ -17,7 +17,11 @@ async function request(path, options = {}) {
     const detail = await res.json().catch(() => ({}));
     throw new Error(detail.detail || `Request failed: ${res.status}`);
   }
-  return res.json();
+  return res;
+}
+
+async function request(path, options = {}) {
+  return (await send(path, options)).json();
 }
 
 export const api = {
@@ -45,6 +49,20 @@ export const api = {
 
   // Revokes only this browser's sign-in; other devices stay signed in.
   logout: () => request("/auth/logout", { method: "POST" }),
+
+  // The saved CV needs the profile token, so a plain <a href> can't fetch it:
+  // download it as a blob and hand it to the browser.
+  downloadCV: async (id, filename = "cv.pdf") => {
+    const blob = await (await send(`/profile/${id}/cv`)).blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  deleteCV: (id) => request(`/profile/${id}/cv`, { method: "DELETE" }),
 
   uploadCV: (id, file) => {
     const form = new FormData();

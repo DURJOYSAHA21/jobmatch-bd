@@ -6,6 +6,7 @@ import GoogleSignInButton, { googleSignOut } from "./components/GoogleSignInButt
 import JobFeed from "./components/JobFeed";
 import LandingPage from "./components/LandingPage";
 import ProfileForm from "./components/ProfileForm";
+import SavedCV from "./components/SavedCV";
 import Shortlist from "./components/Shortlist";
 
 const STORAGE_KEY = "jobmatch-bd:profile-id";
@@ -299,6 +300,8 @@ export default function App() {
                       <p className="text-xs text-ink">{profile.location}</p>
                     </div>
                   )}
+
+                  <SavedCV profile={profile} onChanged={setProfile} />
 
                   {profile.email && (
                     <div>

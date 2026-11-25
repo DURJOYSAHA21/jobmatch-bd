@@ -15,10 +15,19 @@ class ProfileCreate(BaseModel):
     location: str = ""
 
 
+class CVInfoOut(BaseModel):
+    """About the saved CV, never its content (download it with GET /profile/{id}/cv)."""
+    model_config = ConfigDict(from_attributes=True)
+    filename: str
+    size_bytes: int
+    uploaded_at: datetime
+
+
 class ProfileOut(ProfileCreate):
     model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: datetime
+    cv: CVInfoOut | None = None
     # Set when the profile is linked to a Google account (read-only: not in
     # ProfileCreate, so PUT /profile can't change it).
     google_email: str = ""

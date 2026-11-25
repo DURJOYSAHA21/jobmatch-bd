@@ -65,6 +65,8 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
   interests, experience, location, access_token_hash, google_sub,
   google_email, created_at
 - `LoginToken`: profile_id, token_hash, created_at (one per signed-in browser)
+- `CVFile`: profile_id (one CV per profile), filename, size_bytes, content
+  (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
 
 ## Key decisions and why
@@ -85,6 +87,7 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 | Google sign-in alongside anonymous profiles, not instead | Nobody is forced to make an account to try it; signing in later keeps the browser's profile | Two ways in to keep secure |
 | Token per signed-in browser (`login_tokens`), not one per profile | Signing out on the laptop doesn't sign out the phone | One more table |
 | Google email kept apart from the alerts email | Signing in must not subscribe anyone to emails | The user types their alert email even though Google knows it |
+| CV PDFs stored in Postgres, not on disk or S3 | Render's free disk is wiped on every deploy; no extra service or keys | Neon's free tier is 0.5 GB, roughly a few thousand CVs; move to object storage beyond that |
 | Hide closed jobs by filtering, not deleting | Shortlists keep a record of jobs applied to; a re-posted job can reopen | Old rows stay in the database |
 | Jobs without a deadline expire by "last seen", not "created" | A LinkedIn job still listed weeks later is still open | Needs fetches to keep them; no fetches for 45 days hides them all |
 | Ingestion kept separate from matching | Data sources can change without touching the NLP | — |
@@ -93,8 +96,8 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 
 - **Live:** <https://jobmatch-bd.vercel.app> (API: <https://jobmatch-bd.onrender.com>).
   About 100 jobs, mostly from LinkedIn's public listings plus the 16 samples.
-- **Tests:** 96 pytest tests (NLP and scoring, API flow, admin protection, profile
-  privacy, Google sign-in, job deadlines), run by GitHub Actions together with
+- **Tests:** 115 pytest tests (NLP and scoring, API flow, admin protection, profile
+  privacy, Google sign-in, job deadlines, CV storage), run by GitHub Actions together with
   a frontend build.
 - **Accounts:** optional Google sign-in (CHANGES.md step 7); needs
   `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` set to switch on.

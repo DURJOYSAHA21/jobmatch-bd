@@ -107,3 +107,7 @@ JOB_MAX_AGE_DAYS = int(os.getenv("JOB_MAX_AGE_DAYS", "45"))
 # (APIs & Services → Credentials). The frontend needs the same value as
 # VITE_GOOGLE_CLIENT_ID. Empty = Google sign-in is switched off.
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+
+# Largest CV PDF accepted (MB). CVs are stored in the database (Render's disk
+# is wiped on every deploy), so this also caps how much space each one takes.
+MAX_CV_MB = float(os.getenv("MAX_CV_MB", "10"))

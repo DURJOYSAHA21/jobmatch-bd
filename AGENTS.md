@@ -39,7 +39,7 @@ backend/app/
   security.py        require_admin, require_profile_owner, profile + login tokens
   google_auth.py     verify a Google ID token (google-auth)
   deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
-  models.py          Job, Profile, Shortlist, LoginToken
+  models.py          Job, Profile, Shortlist, LoginToken, CVFile
   schemas.py         Pydantic request/response models
   routers/           auth (Google sign-in), profile, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
@@ -53,7 +53,7 @@ frontend/src/
   App.jsx            profile restore from localStorage, Google sign-in, tabs
   deadline.js        "Closes in 3 days" labels (Asia/Dhaka dates)
   components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist,
-                     GoogleSignInButton, DeadlineBadge
+                     GoogleSignInButton, DeadlineBadge, SavedCV
 ```
 
 ## Rules
@@ -66,6 +66,9 @@ frontend/src/
   the id is in the body. Never `db.get(models.Profile, id)` directly in a route.
 - **Routes that change everyone's data or show internals** use
   `dependencies=[Depends(require_admin)]`.
+- **A CV's bytes and text only leave through `GET /profile/{id}/cv`** (owner
+  only). `CVFile.content` and `.text` are `deferred` so loading a profile
+  doesn't load the PDF; keep it that way.
 - **Never return `access_token_hash`, `google_sub` or login token hashes.**
   The plain token is returned only by `POST /profile` and `POST /auth/google`.
 - **Job lists shown to users filter with `open_jobs_filter()`** (from
