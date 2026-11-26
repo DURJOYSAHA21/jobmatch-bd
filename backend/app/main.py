@@ -7,7 +7,7 @@ from sqlalchemy import inspect, text
 
 from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
 from app.database import Base, engine
-from app.routers import auth, jobs, match, profile, shortlist
+from app.routers import auth, insights, jobs, match, profile, shortlist
 
 logger = logging.getLogger("jobmatch")
 
@@ -31,6 +31,7 @@ app.include_router(profile.router)
 app.include_router(jobs.router)
 app.include_router(match.router)
 app.include_router(shortlist.router)
+app.include_router(insights.router)
 
 
 def _ensure_schema():
