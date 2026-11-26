@@ -1,0 +1,37 @@
+# Fetches fresh jobs every day so the site never runs dry
+# (jobs older than JOB_MAX_AGE_DAYS are hidden).
+#   LinkedIn - every day (no API key, no quota)
+#   JSearch  - every 3rd day: 12 queries per run keeps it near 120 of the
+#              200 free RapidAPI requests a month
+# Needs the repo secret ADMIN_KEY (same value as on Render) so the
+# visitor cooldown doesn't block the second call.
+name: Refresh jobs
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # 00:00 UTC = 06:00 in Dhaka
+  workflow_dispatch: # "Run workflow" button for a manual refresh
+
+env:
+  API_URL: https://jobmatch-bd.onrender.com
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Wake the API (Render free plan sleeps)
+        run: curl -sf --retry 10 --retry-delay 15 --retry-all-errors --max-time 60 "$API_URL/" > /dev/null
+
+      - name: Fetch LinkedIn jobs
+        run: |
+          curl -sf --max-time 600 -X POST "$API_URL/jobs/fetch?source=linkedin" \
+            -H "X-Admin-Key: ${{ secrets.ADMIN_KEY }}"
+
+      - name: Fetch JSearch jobs (every 3rd day, or when run by hand)
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ] && [ $(( 10#$(date -u +%d) % 3 )) -ne 0 ]; then
+            echo "Not a JSearch day, skipping."; exit 0
+          fi
+          curl -sf --max-time 600 -X POST "$API_URL/jobs/fetch?source=jsearch" \
+            -H "X-Admin-Key: ${{ secrets.ADMIN_KEY }}"

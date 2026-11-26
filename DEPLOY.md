@@ -114,6 +114,16 @@ curl -X DELETE https://YOUR-SERVICE.onrender.com/jobs/clear -H "X-Admin-Key: <AD
 curl -X POST https://YOUR-SERVICE.onrender.com/jobs/fetch -H "X-Admin-Key: <ADMIN_KEY>"   # skips the cooldown
 ```
 
+### Daily job refresh
+
+`.github/workflows/refresh-jobs.yml` fetches LinkedIn jobs every day at 06:00 Dhaka time and JSearch jobs every 3rd day (about 120 of the 200 free RapidAPI requests a month). Without it, no new jobs arrive and the site empties once every job is older than `JOB_MAX_AGE_DAYS`.
+
+1. Copy `ADMIN_KEY` from Render → Environment.
+2. GitHub repo → Settings → Secrets and variables → Actions → **New repository secret**: name `ADMIN_KEY`, same value.
+3. Actions → **Refresh jobs** → **Run workflow** to test it once.
+
+If your API isn't at `https://jobmatch-bd.onrender.com`, change `API_URL` in the workflow. GitHub pauses scheduled workflows after 60 days without a commit; re-enable it from the Actions tab.
+
 ---
 
 ## Google sign-in
