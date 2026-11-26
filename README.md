@@ -155,7 +155,7 @@ pip install -r requirements-dev.txt   # no PyTorch needed
 python -m pytest
 ```
 
-191 tests cover skill extraction, every scoring signal, the API flow, admin
+192 tests cover skill extraction, every scoring signal, the API flow, admin
 protection, profile privacy, Google sign-in, job deadlines, CV storage, JSearch
 parsing, LinkedIn job pages, job facts, filters, the application tracker and
 reminders, and insights (Google is

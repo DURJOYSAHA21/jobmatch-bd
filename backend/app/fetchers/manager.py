@@ -76,7 +76,7 @@ async def fetch_and_store(
             results["bdjobs"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
 
     if not raw_jobs:
-        return {"status": "no_results", "sources": results}
+        return {"status": "no_results", "sources": results, "reminders": _send_reminders(db)}
 
     # ── Deduplicate against existing DB jobs ──
     existing: dict[str, models.Job] = {}
@@ -137,14 +137,7 @@ async def fetch_and_store(
         except Exception as e:
             print(f"[manager] Notification error: {e}")
 
-    # The daily refresh is the app's only clock, so application reminders
-    # ride along. Each entry is reminded at most once a day.
-    reminders = {"reminder_emails": 0}
-    try:
-        reminders = send_application_reminders(db)
-    except Exception as e:
-        print(f"[manager] Reminder error: {e}")
-
+    reminders = _send_reminders(db)
     total_in_db = db.query(models.Job).count()
 
     return {
@@ -155,6 +148,19 @@ async def fetch_and_store(
         "notifications": notifications,
         "reminders": reminders,
     }
+
+
+def _send_reminders(db: Session) -> dict:
+    """
+    The daily refresh is the app's only clock, so application reminders ride
+    along with every fetch, even one that finds nothing. Each entry is
+    reminded at most once a day.
+    """
+    try:
+        return send_application_reminders(db)
+    except Exception as e:
+        print(f"[manager] Reminder error: {e}")
+        return {"reminder_emails": 0}
 
 
 async def _add_linkedin_details(db: Session, raw_jobs: list[dict], existing: dict) -> None:

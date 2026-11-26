@@ -487,7 +487,7 @@ of applications made on other sites, or show what the market wants.
 
 ### Tested
 
-- `python -m pytest`: 191 passed. `npm test`: 18 passed. `npm run build` works.
+- `python -m pytest`: 192 passed. `npm test`: 18 passed. `npm run build` works.
 - Clicked through a local build (real API on SQLite, live job listings): mark as
   applied, filter to remote (20 → 16 matches), save filters (stored on the server),
   notes save, stage change, remove, theme switch. Checked both themes and 390 px width.

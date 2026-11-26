@@ -167,3 +167,19 @@ def test_changing_the_date_allows_a_new_reminder(client, db, job_id, monkeypatch
     client.patch(url, json={"next_step_date": (TODAY + timedelta(days=1)).isoformat()}, headers=auth(profile))
     db.expire_all()
     assert reminders.send_application_reminders(db, today=TODAY) == {"reminder_emails": 1}
+
+
+def test_reminders_still_go_when_a_fetch_finds_no_jobs(client, db, monkeypatch):
+    import asyncio
+
+    from app.fetchers import manager
+
+    async def nothing():
+        return []
+
+    calls = []
+    monkeypatch.setattr(manager, "fetch_linkedin_jobs", nothing)
+    monkeypatch.setattr(manager, "send_application_reminders", lambda db: calls.append(1) or {"reminder_emails": 0})
+    result = asyncio.run(manager.fetch_and_store(db, source="linkedin"))
+    assert calls == [1]
+    assert result["reminders"] == {"reminder_emails": 0}
