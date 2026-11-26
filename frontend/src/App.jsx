@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 
 import { api, TOKEN_KEY } from "./api";
+import Applications from "./components/Applications";
 import BrowseJobs from "./components/BrowseJobs";
 import GoogleSignInButton, { googleSignOut } from "./components/GoogleSignInButton";
+import Insights from "./components/Insights";
 import JobFeed from "./components/JobFeed";
 import LandingPage from "./components/LandingPage";
 import ProfileForm from "./components/ProfileForm";
 import SavedCV from "./components/SavedCV";
-import Shortlist from "./components/Shortlist";
 import ThemeToggle from "./components/ThemeToggle";
 
 const STORAGE_KEY = "jobmatch-bd:profile-id";
@@ -158,9 +159,10 @@ export default function App() {
 
   // ── Dashboard (profile exists) ──
   const TABS = [
-    { key: "feed", label: "Matches", icon: "🎯" },
-    { key: "all", label: "All Jobs", icon: "📋" },
-    { key: "shortlist", label: "Shortlist", icon: "⭐" },
+    { key: "feed", label: "Matches", short: "Matches", icon: "🎯" },
+    { key: "all", label: "All Jobs", short: "All", icon: "📋" },
+    { key: "applications", label: "Applications", short: "Applied", icon: "📌" },
+    { key: "insights", label: "Insights", short: "Insights", icon: "📊" },
   ];
 
   return (
@@ -217,14 +219,14 @@ export default function App() {
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
-            className={`flex-1 text-sm py-2.5 text-center transition-colors border-b-2 ${
+            className={`flex-1 text-[13px] py-2.5 text-center whitespace-nowrap transition-colors border-b-2 ${
               tab === t.key
                 ? "border-amber text-ink"
                 : "border-transparent text-muted"
             }`}
           >
-            <span className="mr-1">{t.icon}</span>
-            {t.label}
+            <span className="mr-0.5">{t.icon}</span>
+            {t.short}
           </button>
         ))}
       </div>
@@ -372,9 +374,10 @@ export default function App() {
 
         {/* Main feed area */}
         <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-4xl mx-auto w-full page-enter">
-          {tab === "feed" && <JobFeed profileId={profile.id} />}
-          {tab === "all" && <BrowseJobs profileId={profile.id} />}
-          {tab === "shortlist" && <Shortlist profileId={profile.id} />}
+          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} />}
+          {tab === "all" && <BrowseJobs profile={profile} />}
+          {tab === "applications" && <Applications profileId={profile.id} />}
+          {tab === "insights" && <Insights profile={profile} />}
         </main>
       </div>
     </div>

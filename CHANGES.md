@@ -459,3 +459,36 @@ database and take the whole site down.
 
 ---
 
+## Step 10: Light mode, new job cards, filters, application tracker and insights (2026-11-26)
+
+### Why
+
+Job seekers asked for a light mode and easier-to-scan cards, and the app
+stopped at "here are matches": nothing helped narrow them down, keep track
+of applications made on other sites, or show what the market wants.
+
+### What changed
+
+- **Light / dark mode** (theme colours are CSS variables) and a **Cards / List** switch.
+- **Job cards:** company initial, score ring, fact chips, one-line reason, "Apply on LinkedIn".
+- **LinkedIn job pages:** each fetch reads up to `MAX_LINKEDIN_DETAILS` public job
+  pages for the full description; before, LinkedIn jobs only had "title · company ·
+  location", so skill matching had almost nothing to read.
+- **Job facts** (`app/job_facts.py`): job type, remote / hybrid / on-site and minimum
+  years, guessed from the text. None means the posting doesn't say.
+- **Filters** on Matches and All Jobs, one **saved set** per profile that the
+  new-jobs email also follows (`PUT /profile/{id}/filters`).
+- **Application tracker:** stages applied / interview / offer / rejected, applied date,
+  notes, next step with a date (`PATCH /shortlist/entry/{id}`), and **reminder
+  emails** sent from the daily fetch, at most once a day per application.
+- **Insights** page (`GET /insights`), cached until the open jobs change.
+- The daily GitHub Actions refresh makes one fetch per run, so the visitor
+  cooldown can't block it.
+
+### Tested
+
+- `python -m pytest`: 191 passed. `npm test`: 18 passed. `npm run build` works.
+- Clicked through a local build (real API on SQLite, live job listings): mark as
+  applied, filter to remote (20 → 16 matches), save filters (stored on the server),
+  notes save, stage change, remove, theme switch. Checked both themes and 390 px width.
+

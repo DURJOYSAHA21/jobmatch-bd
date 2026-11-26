@@ -1,6 +1,6 @@
 // Deadlines are calendar days in Bangladesh, the same rule the backend uses
 // to hide closed jobs (backend/app/deadlines.py).
-function todayInDhaka() {
+export function todayInDhaka() {
   // en-CA formats as YYYY-MM-DD, the same shape as the API's dates.
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
 }

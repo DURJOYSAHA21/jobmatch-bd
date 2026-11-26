@@ -20,6 +20,8 @@ export default {
         "amber-dim": "rgb(var(--c-amber-dim) / <alpha-value>)",
         teal: "rgb(var(--c-teal) / <alpha-value>)",          // matched / positive only
         coral: "rgb(var(--c-coral) / <alpha-value>)",        // missing / low only
+        "chart-have": "rgb(var(--c-chart-have) / <alpha-value>)", // Insights: skills you have
+        "chart-bar": "rgb(var(--c-chart-bar) / <alpha-value>)",   // Insights: other bars
       },
       fontFamily: {
         sans: ["'IBM Plex Sans'", "system-ui", "sans-serif"],

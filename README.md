@@ -27,7 +27,22 @@ can take about a minute while the server wakes up.
 - **Explanations:** matched skills, missing skills, a one-line summary and a per-signal breakdown
 - **Live job data:** fetches current tech postings in Bangladesh (see [Data sources](#data-sources))
 - **Browse and search:** all jobs, searchable by title, company, location or skill
-- **Shortlist:** save jobs to come back to
+- **Filters:** city, remote / hybrid / on-site, job type (full-time, part-time,
+  contract, internship), years of experience, posting age and (on Matches)
+  minimum match score. Work mode, type and experience are read from the job
+  text, so jobs that don't say are left out only when a filter needs them to
+- **Saved filters:** one set per profile; the new-jobs email follows it too
+- **Application tracker:** shortlist jobs, then "Mark as applied" after
+  applying on the job's site. Track each one through Applied → Interview →
+  Offer / Rejected with notes and a next step with a date; the board shows
+  "Tomorrow: Technical interview" or "Applied 16 days ago, no news: follow up?"
+- **Reminder emails (optional):** with an alert email on the profile, the day
+  before and the day of a next step, and 14 days after applying with no update
+- **Market insights:** most wanted skills (marked when they're on your
+  profile), cities, remote vs office, job types and experience asked for
+- **Full LinkedIn descriptions:** search results only show title, company and
+  location, so each fetch also reads the job's public page for the full text
+  and "Employment type", which matching and filters then use
 - **Email alerts (optional):** when new jobs arrive, profiles with an email
   address get a digest of jobs scoring at least 50
 - **Sign in with Google (optional):** your profile and shortlist are saved to
@@ -50,6 +65,8 @@ can take about a minute while the server wakes up.
 | ![Landing](docs/screenshots/01-landing.png) | ![Breakdown](docs/screenshots/03-score-breakdown.png) |
 | **Matches as cards (light mode)** | **Matches as a list (dark mode)** |
 | ![Matches as cards](docs/screenshots/02-matches.png) | ![Matches as a list](docs/screenshots/05-matches-list-dark.png) |
+| **Application tracker** | **Market insights (dark mode)** |
+| ![Applications](docs/screenshots/06-applications.png) | ![Insights](docs/screenshots/07-insights-dark.png) |
 | **All jobs, searchable** | |
 | ![All jobs](docs/screenshots/04-all-jobs.png) | |
 
@@ -138,12 +155,15 @@ pip install -r requirements-dev.txt   # no PyTorch needed
 python -m pytest
 ```
 
-121 tests cover skill extraction, every scoring signal, the API flow, admin
-protection, profile privacy, Google sign-in, job deadlines, CV storage and JSearch parsing (Google is
+191 tests cover skill extraction, every scoring signal, the API flow, admin
+protection, profile privacy, Google sign-in, job deadlines, CV storage, JSearch
+parsing, LinkedIn job pages, job facts, filters, the application tracker and
+reminders, and insights (Google is
 faked, never called). They use a throwaway SQLite database and
 replace the embedding model with a small fake, so they run in a few seconds.
-The frontend has a few small tests too (theme choice, "Posted 3 days ago",
-job-site names), run with Node's built-in test runner:
+The frontend has small tests too (theme choice, "Posted 3 days ago",
+job-site names, filter query strings, application hints), run with Node's
+built-in test runner:
 
 ```bash
 cd frontend
@@ -176,9 +196,12 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | `GET` / `PUT` | `/profile/{id}` | owner | Read or update a profile |
 | `POST` | `/profile/{id}/cv` | owner | Upload a PDF CV (max 2 MB); saves it, extracts text and skills |
 | `GET` / `DELETE` | `/profile/{id}/cv` | owner | Download / remove the saved CV |
-| `GET` | `/match/{profile_id}` | owner | Ranked matches with breakdown and explanation |
-| `POST` / `GET` | `/shortlist`, `/shortlist/{profile_id}` | owner | Save a job / list saved jobs |
-| `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs (open ones only; `?include_closed=true` for all) |
+| `PUT` | `/profile/{id}/filters` | owner | Save the profile's filters (also used for alert emails) |
+| `GET` | `/match/{profile_id}` | owner | Ranked matches with breakdown and explanation; takes the filters below plus `min_score` |
+| `POST` / `GET` | `/shortlist`, `/shortlist/{profile_id}` | owner | Save or track a job (`shortlisted`, `applied`, `interview`, `offer`, `rejected`, `not_interested`) / list them |
+| `PATCH` | `/shortlist/entry/{id}` | owner | Change an application's stage, notes or next step |
+| `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs (open ones only; `?include_closed=true` for all). Filters: `q`, `location`, `work_mode`, `job_type`, `max_years`, `posted_within_days` |
+| `GET` | `/insights` | anyone | Top skills, cities, work modes, job types and experience across open jobs |
 | `POST` | `/jobs/seed` | anyone | Load the sample jobs (only into an empty table) |
 | `POST` | `/jobs/fetch?source=` | anyone, rate-limited | Fetch new jobs from `linkedin`, `jsearch` or `bdjobs` (or all) |
 | `DELETE` | `/jobs/clear` | admin | Remove all jobs |

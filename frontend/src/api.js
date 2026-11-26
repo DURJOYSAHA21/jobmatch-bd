@@ -1,3 +1,5 @@
+import { filterQuery } from "./filters";
+
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 // Secret returned once when a profile is created. The backend only lets this
@@ -79,11 +81,27 @@ export const api = {
 
   getJobCount: () => request("/jobs/count"),
 
-  getAllJobs: (limit = 500) => request(`/jobs?skip=0&limit=${limit}`),
+  getAllJobs: (filters = {}, limit = 500) => {
+    const query = filterQuery(filters, { withScore: false });
+    return request(`/jobs?skip=0&limit=${limit}${query ? `&${query}` : ""}`);
+  },
 
   clearJobs: () => request("/jobs/clear", { method: "DELETE" }),
 
-  getMatches: (profileId) => request(`/match/${profileId}`),
+  getMatches: (profileId, filters = {}) => {
+    const query = filterQuery(filters);
+    return request(`/match/${profileId}${query ? `?${query}` : ""}`);
+  },
+
+  // One saved set per profile; the alert email uses it too.
+  saveFilters: (profileId, filters) => {
+    const body = Object.fromEntries(
+      Object.entries(filters).filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    );
+    return request(`/profile/${profileId}/filters`, { method: "PUT", body: JSON.stringify(body) });
+  },
+
+  getInsights: () => request("/insights"),
 
   shortlistJob: (profileId, jobId, status = "shortlisted") =>
     request("/shortlist", {
@@ -92,4 +110,8 @@ export const api = {
     }),
 
   getShortlist: (profileId) => request(`/shortlist/${profileId}`),
+
+  // Stage, notes or next step of one tracked job; fields left out stay as they are.
+  updateApplication: (entryId, changes) =>
+    request(`/shortlist/entry/${entryId}`, { method: "PATCH", body: JSON.stringify(changes) }),
 };

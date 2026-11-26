@@ -1,11 +1,16 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
+import { activeCount, savedFilters } from "../filters";
+import FilterBar from "./FilterBar";
 import JobCard from "./JobCard";
 import JobRow, { JobList } from "./JobRow";
 import ViewToggle, { useJobView } from "./ViewToggle";
 
-export default function JobFeed({ profileId }) {
+export default function JobFeed({ profile, onProfileChange }) {
+  const profileId = profile.id;
+  const [filters, setFilters] = useState(() => savedFilters(profile));
+  const [saveState, setSaveState] = useState(null);
   const [matches, setMatches] = useState(null);
   const [shortlistMap, setShortlistMap] = useState({});
   const [error, setError] = useState(null);
@@ -18,7 +23,7 @@ export default function JobFeed({ profileId }) {
     setError(null);
     try {
       const [matchData, shortlistData] = await Promise.all([
-        api.getMatches(profileId),
+        api.getMatches(profileId, filters),
         api.getShortlist(profileId),
       ]);
       setMatches(matchData);
@@ -36,7 +41,22 @@ export default function JobFeed({ profileId }) {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profileId]);
+  }, [profileId, filters]);
+
+  const changeFilters = (next) => {
+    setFilters(next);
+    setSaveState(null);
+  };
+
+  const handleSaveFilters = async () => {
+    setSaveState("saving");
+    try {
+      onProfileChange(await api.saveFilters(profileId, filters));
+      setSaveState("saved");
+    } catch (err) {
+      setSaveState(err.message || "Couldn't save the filters.");
+    }
+  };
 
   const handleSeed = async () => {
     setSeeding(true);
@@ -163,8 +183,8 @@ export default function JobFeed({ profileId }) {
     );
   }
 
-  // ── Empty matches ──
-  if (matches.length === 0) {
+  // ── Empty matches (no filters to blame) ──
+  if (matches.length === 0 && activeCount(filters) === 0) {
     return (
       <div className="text-center py-16 animate-fade-in">
         <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-surface2 flex items-center justify-center text-2xl">
@@ -223,6 +243,8 @@ export default function JobFeed({ profileId }) {
         </div>
       </div>
 
+      <FilterBar value={filters} onChange={changeFilters} withScore onSave={handleSaveFilters} saveState={saveState} />
+
       {/* Fetch result banner */}
       {fetchResult && (
         <div className="mb-4">
@@ -230,7 +252,12 @@ export default function JobFeed({ profileId }) {
         </div>
       )}
 
-      {view === "list" ? (
+      {matches.length === 0 ? (
+        <div className="text-center py-12 animate-fade-in">
+          <p className="text-sm font-semibold text-ink mb-1">No matches for these filters</p>
+          <p className="text-sm text-muted">Loosen a filter or clear them to see every match.</p>
+        </div>
+      ) : view === "list" ? (
         <JobList>
           {matches.map((match) => (
             <JobRow key={match.job.id} job={match.job} score={match.overall_score}>

@@ -59,6 +59,7 @@ Tables are created automatically on backend startup.
 | `CORS_ORIGINS` | `https://YOUR-APP.vercel.app` (set after Vercel deploy, then redeploy) |
 | `ADMIN_KEY` | Long random secret for admin endpoints (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Leave empty and they stay switched off |
 | `FETCH_COOLDOWN_MINUTES` | Optional — minutes between visitor-triggered job fetches (default `30`) |
+| `MAX_LINKEDIN_DETAILS` | Optional — LinkedIn job pages read per fetch for full descriptions (default `40`) |
 | `RAPIDAPI_KEY` | Optional — for live JSearch fetch |
 | `MAX_CV_MB` | Optional — largest CV upload in MB (default `2`); CVs are stored in the database |
 | `MAX_TOTAL_CV_MB` | Optional — all CVs together may use at most this many MB (default `300`); new uploads are refused after that |

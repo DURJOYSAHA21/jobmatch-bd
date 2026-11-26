@@ -13,6 +13,9 @@ const BREAKDOWN_LABELS = {
 
 const BAR = { teal: "bg-teal", amber: "bg-amber", coral: "bg-coral" };
 
+// Stages that mean the person already applied (tracked under Applications).
+export const APPLIED_STAGES = { applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" };
+
 export default function JobCard({ match, onShortlist, shortlistStatus, flat = false }) {
   const [expanded, setExpanded] = useState(false);
   const { job, overall_score, breakdown, matched_skills, missing_skills, explanation } = match;
@@ -91,6 +94,20 @@ export default function JobCard({ match, onShortlist, shortlistStatus, flat = fa
             Apply{site ? ` on ${site}` : ""} ↗
           </a>
         )}
+        {APPLIED_STAGES[shortlistStatus] ? (
+          <span className="text-xs font-medium px-3 py-1.5 rounded-card bg-teal/10 text-teal">
+            ✓ {APPLIED_STAGES[shortlistStatus]} · see Applications
+          </span>
+        ) : (
+          <>
+        <button
+          type="button"
+          onClick={() => onShortlist(job.id, "applied")}
+          title="Applied on the job's site? Track it under Applications."
+          className="text-xs font-medium px-3 py-1.5 rounded-card border border-line text-muted hover:text-ink hover:border-ink transition-colors"
+        >
+          ✓ Mark as applied
+        </button>
         <button
           type="button"
           onClick={() => onShortlist(job.id, "shortlisted")}
@@ -115,6 +132,8 @@ export default function JobCard({ match, onShortlist, shortlistStatus, flat = fa
         >
           Not interested
         </button>
+          </>
+        )}
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}

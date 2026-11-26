@@ -17,6 +17,9 @@
     --c-amber-dim: 128 75 4;
     --c-teal: 18 112 97;
     --c-coral: 194 65 75;
+    /* Chart bars (validated with the dataviz palette checker against white). */
+    --c-chart-have: 0 128 107;
+    --c-chart-bar: 154 91 5;
     color-scheme: light;
   }
 
@@ -31,6 +34,9 @@
     --c-amber-dim: 185 129 44;
     --c-teal: 63 167 150;
     --c-coral: 217 99 107;
+    /* Chart bars, validated against the dark surface. */
+    --c-chart-have: 18 160 136;
+    --c-chart-bar: 194 126 20;
     color-scheme: dark;
   }
 
