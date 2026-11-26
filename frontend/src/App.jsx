@@ -8,6 +8,7 @@ import LandingPage from "./components/LandingPage";
 import ProfileForm from "./components/ProfileForm";
 import SavedCV from "./components/SavedCV";
 import Shortlist from "./components/Shortlist";
+import ThemeToggle from "./components/ThemeToggle";
 
 const STORAGE_KEY = "jobmatch-bd:profile-id";
 
@@ -130,13 +131,16 @@ export default function App() {
               <span className="text-amber">Job</span>Match BD
             </h1>
           </div>
-          <button
-            type="button"
-            onClick={() => setShowManualEntry(false)}
-            className="text-xs text-muted hover:text-ink transition-colors"
-          >
-            ← Back
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowManualEntry(false)}
+              className="text-xs text-muted hover:text-ink transition-colors"
+            >
+              ← Back
+            </button>
+            <ThemeToggle />
+          </div>
         </header>
         <main className="flex-1 flex items-center justify-center px-6 py-12">
           <div className="w-full max-w-md animate-slide-up">
@@ -188,7 +192,8 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
           {/* Profile button */}
           <button
             type="button"
@@ -230,7 +235,7 @@ export default function App() {
         {sidebarOpen && (
           <>
             <div
-              className="fixed inset-0 bg-black/40 z-30 sm:hidden"
+              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 sm:hidden"
               onClick={() => setSidebarOpen(false)}
             ></div>
             <aside className="fixed right-0 top-0 h-full w-80 bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in">

@@ -3,8 +3,40 @@
 @tailwind utilities;
 
 @layer base {
+  /* Theme colours as "R G B" so Tailwind's opacity modifiers (bg-amber/10) work.
+     Light amber/teal/coral are darker than the dark-mode ones so text on
+     white keeps at least 4.5:1 contrast. */
+  :root {
+    --c-base: 245 247 251;
+    --c-surface: 255 255 255;
+    --c-surface2: 238 241 247;
+    --c-line: 222 227 237;
+    --c-ink: 20 26 46;
+    --c-muted: 91 100 128;
+    --c-amber: 154 91 5;
+    --c-amber-dim: 128 75 4;
+    --c-teal: 18 112 97;
+    --c-coral: 194 65 75;
+    color-scheme: light;
+  }
+
+  .dark {
+    --c-base: 14 20 36;
+    --c-surface: 22 30 51;
+    --c-surface2: 30 42 71;
+    --c-line: 43 55 87;
+    --c-ink: 237 239 245;
+    --c-muted: 140 150 179;
+    --c-amber: 232 163 61;
+    --c-amber-dim: 185 129 44;
+    --c-teal: 63 167 150;
+    --c-coral: 217 99 107;
+    color-scheme: dark;
+  }
+
   body {
     @apply bg-base text-ink font-sans antialiased;
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   ::selection {
@@ -26,11 +58,11 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: #2B3757;
+    background: rgb(var(--c-line));
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3d4f72;
+    background: rgb(var(--c-muted) / 0.6);
   }
 }
 
@@ -57,8 +89,8 @@
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(232, 163, 61, 0.3); }
-  50% { box-shadow: 0 0 20px 4px rgba(232, 163, 61, 0.15); }
+  0%, 100% { box-shadow: 0 0 0 0 rgb(var(--c-amber) / 0.3); }
+  50% { box-shadow: 0 0 20px 4px rgb(var(--c-amber) / 0.15); }
 }
 
 @keyframes float {
@@ -142,10 +174,10 @@
 
 /* ── Glass card effect ─────────────────────────────── */
 .glass-card {
-  background: rgba(22, 30, 51, 0.7);
+  background: rgb(var(--c-surface) / 0.7);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(43, 55, 87, 0.6);
+  border: 1px solid rgb(var(--c-line) / 0.6);
 }
 
 /* ── Progress bar ──────────────────────────────────── */
@@ -161,8 +193,8 @@
 /* ── Hero grid pattern ─────────────────────────────── */
 .hero-grid {
   background-image:
-    linear-gradient(rgba(43, 55, 87, 0.3) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(43, 55, 87, 0.3) 1px, transparent 1px);
+    linear-gradient(rgb(var(--c-line) / 0.45) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--c-line) / 0.45) 1px, transparent 1px);
   background-size: 60px 60px;
 }
 

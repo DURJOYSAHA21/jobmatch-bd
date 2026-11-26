@@ -1,23 +1,25 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
+  darkMode: "class",
   theme: {
     extend: {
       colors: {
-        // Design plan (see README "Design tokens"):
-        // A data workbench, not a SaaS brochure — deep navy surfaces,
-        // one warm amber accent for "opportunity", teal reserved
-        // strictly for matched/positive signal so it stays meaningful.
-        base: "#0E1424",       // page background
-        surface: "#161E33",    // panels / rail
-        surface2: "#1E2A47",   // raised elements (cards, inputs)
-        line: "#2B3757",       // borders/dividers
-        ink: "#EDEFF5",        // primary text
-        muted: "#8C96B3",      // secondary text
-        amber: "#E8A33D",      // primary accent (opportunity / CTA)
-        "amber-dim": "#B9812C",
-        teal: "#3FA796",       // positive / matched-skill signal only
-        coral: "#D9636B",      // missing-skill / low-score signal only
+        // Design plan: navy surfaces in dark
+        // mode, cool greys in light mode; one amber accent for
+        // "opportunity", teal only for matched/positive signal, coral only
+        // for missing skills / low scores. Values live in index.css as
+        // CSS variables so the `dark` class on <html> swaps the theme.
+        base: "rgb(var(--c-base) / <alpha-value>)",          // page background
+        surface: "rgb(var(--c-surface) / <alpha-value>)",    // panels / cards
+        surface2: "rgb(var(--c-surface2) / <alpha-value>)",  // raised elements, inputs
+        line: "rgb(var(--c-line) / <alpha-value>)",          // borders/dividers
+        ink: "rgb(var(--c-ink) / <alpha-value>)",            // primary text
+        muted: "rgb(var(--c-muted) / <alpha-value>)",        // secondary text
+        amber: "rgb(var(--c-amber) / <alpha-value>)",        // primary accent (CTA)
+        "amber-dim": "rgb(var(--c-amber-dim) / <alpha-value>)",
+        teal: "rgb(var(--c-teal) / <alpha-value>)",          // matched / positive only
+        coral: "rgb(var(--c-coral) / <alpha-value>)",        // missing / low only
       },
       fontFamily: {
         sans: ["'IBM Plex Sans'", "system-ui", "sans-serif"],

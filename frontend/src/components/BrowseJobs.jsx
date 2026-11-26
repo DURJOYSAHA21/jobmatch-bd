@@ -1,13 +1,17 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
-import DeadlineBadge from "./DeadlineBadge";
+import { sourceName } from "../jobmeta";
+import { CompanyAvatar, JobFacts } from "./JobBits";
+import JobRow, { JobList } from "./JobRow";
+import ViewToggle, { useJobView } from "./ViewToggle";
 
 export default function BrowseJobs({ profileId }) {
   const [jobs, setJobs] = useState(null);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
   const [shortlistMap, setShortlistMap] = useState({});
+  const [view, setView] = useJobView();
 
   useEffect(() => {
     const load = async () => {
@@ -79,6 +83,9 @@ export default function BrowseJobs({ profileId }) {
             )}
           </p>
         </div>
+        <div className="self-start">
+          <ViewToggle view={view} onChange={setView} />
+        </div>
       </div>
 
       {/* Search bar */}
@@ -109,62 +116,81 @@ export default function BrowseJobs({ profileId }) {
         </div>
       )}
 
-      {/* Job list */}
-      <div className="flex flex-col gap-3 stagger-children">
-        {filtered.map((job) => (
-          <div
-            key={job.id}
-            className="bg-surface border border-line rounded-card p-4 sm:p-5 hover:border-line/80 transition-colors animate-slide-up"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-semibold text-ink leading-snug">
-                  {job.title}
-                </h3>
-                <p className="text-xs text-muted mt-0.5">
-                  {job.company}
-                  {job.location && <span> · 📍 {job.location}</span>}
-                </p>
-                {job.deadline && (
-                  <div className="mt-1.5">
-                    <DeadlineBadge deadline={job.deadline} />
-                  </div>
-                )}
-                {job.description && (
-                  <p className="text-xs text-muted/70 mt-2 leading-relaxed line-clamp-2">
-                    {job.description}
-                  </p>
-                )}
+      {view === "list" ? (
+        filtered.length > 0 && (
+          <JobList>
+            {filtered.map((job) => (
+              <JobRow key={job.id} job={job}>
+                <JobDetails
+                  job={job}
+                  status={shortlistMap[job.id]}
+                  onShortlist={profileId ? () => handleShortlist(job.id) : null}
+                />
+              </JobRow>
+            ))}
+          </JobList>
+        )
+      ) : (
+        <div className="flex flex-col gap-3 stagger-children">
+          {filtered.map((job) => (
+            <div
+              key={job.id}
+              className="bg-surface border border-line rounded-[14px] p-4 sm:p-5 flex flex-col gap-3 shadow-sm shadow-ink/5 hover:border-muted/40 transition-colors animate-slide-up"
+            >
+              <div className="flex items-start gap-3">
+                <CompanyAvatar company={job.company} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[15px] font-semibold text-ink leading-snug">{job.title}</h3>
+                  <p className="text-sm text-muted mt-0.5 truncate">{job.company}</p>
+                </div>
               </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {profileId && (
-                  <button
-                    type="button"
-                    onClick={() => handleShortlist(job.id)}
-                    className={`text-xs font-medium px-2.5 py-1 rounded-card border transition-all ${
-                      shortlistMap[job.id] === "shortlisted"
-                        ? "bg-amber text-base border-amber"
-                        : "border-line text-muted hover:text-ink hover:border-ink"
-                    }`}
-                  >
-                    {shortlistMap[job.id] === "shortlisted" ? "⭐" : "☆"}
-                  </button>
-                )}
-                {job.source_url && (
-                  <a
-                    href={job.source_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-muted hover:text-ink px-2.5 py-1 rounded-card border border-line hover:border-ink transition-colors"
-                  >
-                    View →
-                  </a>
-                )}
-              </div>
+              <JobDetails
+                job={job}
+                status={shortlistMap[job.id]}
+                onShortlist={profileId ? () => handleShortlist(job.id) : null}
+              />
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Facts, a short description and the actions; shared by the card and the list row.
+function JobDetails({ job, status, onShortlist }) {
+  const site = sourceName(job.source_url);
+  return (
+    <div className="flex flex-col gap-3">
+      <JobFacts job={job} />
+      {job.description && (
+        <p className="text-xs text-muted leading-relaxed line-clamp-2">{job.description}</p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {job.source_url && (
+          <a
+            href={job.source_url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-xs font-semibold px-3.5 py-1.5 rounded-card bg-amber text-base hover:bg-amber-dim transition-colors"
+          >
+            Apply{site ? ` on ${site}` : ""} ↗
+          </a>
+        )}
+        {onShortlist && (
+          <button
+            type="button"
+            onClick={onShortlist}
+            aria-pressed={status === "shortlisted"}
+            className={`text-xs font-medium px-3 py-1.5 rounded-card border transition-colors ${
+              status === "shortlisted"
+                ? "border-amber/50 text-amber bg-amber/10"
+                : "border-line text-muted hover:text-ink hover:border-ink"
+            }`}
+          >
+            {status === "shortlisted" ? "⭐ Shortlisted" : "☆ Shortlist"}
+          </button>
+        )}
       </div>
     </div>
   );

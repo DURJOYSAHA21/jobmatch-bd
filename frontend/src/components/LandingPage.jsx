@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 
 import { api } from "../api";
 import GoogleSignInButton from "./GoogleSignInButton";
+import ThemeToggle from "./ThemeToggle";
 
 const FEATURES = [
   {
@@ -253,6 +254,7 @@ export default function LandingPage({
           >
             Build profile manually
           </button>
+          <ThemeToggle />
         </div>
       </header>
 

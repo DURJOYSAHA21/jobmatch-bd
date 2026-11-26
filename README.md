@@ -38,12 +38,18 @@ can take about a minute while the server wakes up.
   open it
 - **Closed jobs are hidden:** jobs whose deadline has passed drop out of
   Matches, All Jobs and email alerts; open ones show "Closes in 3 days"
+- **Light and dark mode:** follows the phone or computer setting on the first
+  visit; the ☀/☾ switch in the top bar remembers your choice
+- **Cards or list:** full job cards (score ring, quick facts, skills, one-line
+  reason, "Apply on LinkedIn") or a one-line-per-job list for fast scanning
 
 ## Screenshots
 
 | Landing page: upload a CV | Score breakdown for one job |
 |---|---|
 | ![Landing](docs/screenshots/01-landing.png) | ![Breakdown](docs/screenshots/03-score-breakdown.png) |
+| **Matches as cards (light mode)** | **Matches as a list (dark mode)** |
+| ![Matches as cards](docs/screenshots/02-matches.png) | ![Matches as a list](docs/screenshots/05-matches-list-dark.png) |
 | **All jobs, searchable** | |
 | ![All jobs](docs/screenshots/04-all-jobs.png) | |
 
@@ -132,11 +138,19 @@ pip install -r requirements-dev.txt   # no PyTorch needed
 python -m pytest
 ```
 
-115 tests cover skill extraction, every scoring signal, the API flow, admin
-protection, profile privacy, Google sign-in, job deadlines and CV storage (Google is
+121 tests cover skill extraction, every scoring signal, the API flow, admin
+protection, profile privacy, Google sign-in, job deadlines, CV storage and JSearch parsing (Google is
 faked, never called). They use a throwaway SQLite database and
 replace the embedding model with a small fake, so they run in a few seconds.
-GitHub Actions runs them, plus a frontend build, on every push.
+The frontend has a few small tests too (theme choice, "Posted 3 days ago",
+job-site names), run with Node's built-in test runner:
+
+```bash
+cd frontend
+npm test
+```
+
+GitHub Actions runs both test suites, plus a frontend build, on every push.
 
 ## Security
 

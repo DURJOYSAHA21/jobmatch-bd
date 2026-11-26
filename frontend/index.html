@@ -8,7 +8,20 @@
     <meta property="og:title" content="JobMatch BD — Find Your Perfect Tech Job" />
     <meta property="og:description" content="Upload your CV and get AI-powered job matches based on semantic similarity, skill overlap, and more." />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#0E1424" />
+    <meta name="theme-color" content="#F5F7FB" />
+    <script>
+      // Same rule as initialTheme() in src/theme.js, run before the page
+      // paints so it never flashes the wrong theme.
+      (function () {
+        var saved = null;
+        try { saved = localStorage.getItem("jobmatch-bd:theme"); } catch (e) {}
+        var dark = saved === "dark" || (saved !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) {
+          document.documentElement.classList.add("dark");
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0E1424");
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

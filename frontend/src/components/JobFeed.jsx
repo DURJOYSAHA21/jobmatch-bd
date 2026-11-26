@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api";
 import JobCard from "./JobCard";
+import JobRow, { JobList } from "./JobRow";
+import ViewToggle, { useJobView } from "./ViewToggle";
 
 export default function JobFeed({ profileId }) {
   const [matches, setMatches] = useState(null);
@@ -10,6 +12,7 @@ export default function JobFeed({ profileId }) {
   const [seeding, setSeeding] = useState(false);
   const [fetching, setFetching] = useState(false);
   const [fetchResult, setFetchResult] = useState(null);
+  const [view, setView] = useJobView();
 
   const load = async () => {
     setError(null);
@@ -197,6 +200,8 @@ export default function JobFeed({ profileId }) {
           </p>
         </div>
 
+        <div className="flex items-center gap-2 self-start">
+        <ViewToggle view={view} onChange={setView} />
         {/* Fetch more jobs button */}
         <button
           type="button"
@@ -204,7 +209,7 @@ export default function JobFeed({ profileId }) {
           disabled={fetching}
           className="text-xs font-medium px-3 py-1.5 rounded-card border border-line
                      text-muted hover:text-ink hover:border-ink transition-colors
-                     disabled:opacity-50 flex items-center gap-1.5 self-start"
+                     disabled:opacity-50 flex items-center gap-1.5"
         >
           {fetching ? (
             <>
@@ -215,6 +220,7 @@ export default function JobFeed({ profileId }) {
             <>🌐 Fetch more jobs</>
           )}
         </button>
+        </div>
       </div>
 
       {/* Fetch result banner */}
@@ -224,17 +230,31 @@ export default function JobFeed({ profileId }) {
         </div>
       )}
 
-      {/* Job cards */}
-      <div className="flex flex-col gap-4 stagger-children">
-        {matches.map((match) => (
-          <JobCard
-            key={match.job.id}
-            match={match}
-            onShortlist={handleShortlist}
-            shortlistStatus={shortlistMap[match.job.id]}
-          />
-        ))}
-      </div>
+      {view === "list" ? (
+        <JobList>
+          {matches.map((match) => (
+            <JobRow key={match.job.id} job={match.job} score={match.overall_score}>
+              <JobCard
+                flat
+                match={match}
+                onShortlist={handleShortlist}
+                shortlistStatus={shortlistMap[match.job.id]}
+              />
+            </JobRow>
+          ))}
+        </JobList>
+      ) : (
+        <div className="flex flex-col gap-4 stagger-children">
+          {matches.map((match) => (
+            <JobCard
+              key={match.job.id}
+              match={match}
+              onShortlist={handleShortlist}
+              shortlistStatus={shortlistMap[match.job.id]}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
