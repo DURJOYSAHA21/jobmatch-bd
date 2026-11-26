@@ -1,6 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_validator
+
+from app.job_filters import JobFilters
 
 
 # ---------- Profile ----------
@@ -31,6 +33,13 @@ class ProfileOut(ProfileCreate):
     # Set when the profile is linked to a Google account (read-only: not in
     # ProfileCreate, so PUT /profile can't change it).
     google_email: str = ""
+    # Change with PUT /profile/{id}/filters.
+    job_filters: JobFilters = JobFilters()
+
+    @field_validator("job_filters", mode="before")
+    @classmethod
+    def _parse_saved_filters(cls, value):
+        return JobFilters.from_stored(value) if isinstance(value, str) or value is None else value
 
 
 class ProfileCreatedOut(ProfileOut):
@@ -71,6 +80,10 @@ class JobOut(BaseModel):
     source_url: str
     created_at: datetime
     deadline: date | None = None
+    # Best guesses from the text (app/job_facts.py); None = the posting doesn't say.
+    job_type: str | None = None
+    work_mode: str | None = None
+    min_years: int | None = None
 
 
 # ---------- Match ----------

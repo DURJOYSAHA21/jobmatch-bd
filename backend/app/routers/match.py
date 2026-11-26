@@ -8,6 +8,7 @@ from app import models, schemas
 from app.config import DEFAULT_MATCH_LIMIT
 from app.database import get_db
 from app.deadlines import open_jobs_filter
+from app.job_filters import JobFilters, filter_params, job_passes
 from app.nlp import embeddings
 from app.nlp.matcher import compute_match, profile_full_text
 from app.security import require_admin, require_profile_owner
@@ -54,6 +55,7 @@ def self_check(db: Session = Depends(get_db)):
 
 @router.get("/{profile_id}", response_model=list[schemas.MatchOut])
 def get_matches(
+    filters: JobFilters = Depends(filter_params),
     limit: int = DEFAULT_MATCH_LIMIT,
     profile: models.Profile = Depends(require_profile_owner),
     db: Session = Depends(get_db),
@@ -67,6 +69,11 @@ def get_matches(
         else:
             detail = "No jobs in the database yet — call POST /jobs/seed first."
         raise HTTPException(status_code=404, detail=detail)
+
+    # Filter before scoring: scoring is the slow part.
+    jobs = [job for job in jobs if job_passes(job, filters)]
+    if not jobs:
+        return []
 
     # Encode every job description in ONE batched call before scoring.
     # Without this, scoring N jobs costs N separate model encodes, which is
@@ -120,5 +127,7 @@ def get_matches(
     if failures:
         logger.warning("Scored %s jobs, skipped %s", len(results), failures)
 
+    if filters.min_score is not None:
+        results = [r for r in results if r.overall_score >= filters.min_score]
     results.sort(key=lambda r: r.overall_score, reverse=True)
     return results[:limit]

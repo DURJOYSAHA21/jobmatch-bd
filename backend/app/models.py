@@ -4,6 +4,7 @@ from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String,
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
+from app.job_facts import job_facts
 
 
 class Job(Base):
@@ -20,6 +21,19 @@ class Job(Base):
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Last time a fetch saw this posting still listed. NULL = only created_at.
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    # Read from the text on demand (cached), see app/job_facts.py.
+    @property
+    def job_type(self) -> str | None:
+        return job_facts(self.title, self.description).job_type
+
+    @property
+    def work_mode(self) -> str | None:
+        return job_facts(self.title, self.description).work_mode
+
+    @property
+    def min_years(self) -> int | None:
+        return job_facts(self.title, self.description).min_years
 
 
 class Profile(Base):
@@ -44,6 +58,9 @@ class Profile(Base):
     # Shown as "Signed in as …". Separate from `email`, which is the opt-in
     # address for match alerts, so signing in doesn't subscribe anyone.
     google_email: Mapped[str] = mapped_column(String(255), default="")
+    # Saved filters (JSON of app.job_filters.JobFilters); also decide which
+    # jobs the alert email lists. "" = none.
+    job_filters: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     shortlist_entries: Mapped[list["Shortlist"]] = relationship(

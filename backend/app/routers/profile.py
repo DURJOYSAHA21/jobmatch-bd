@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.config import MAX_CV_MB, MAX_TOTAL_CV_MB
 from app.database import get_db
+from app.job_filters import JobFilters
 from app.nlp.cv_parser import parse_cv
 from app.security import new_profile_token, require_profile_owner
 
@@ -40,6 +41,19 @@ def update_profile(
 ):
     for field, value in payload.model_dump().items():
         setattr(profile, field, value)
+    db.commit()
+    db.refresh(profile)
+    return profile
+
+
+@router.put("/{profile_id}/filters", response_model=schemas.ProfileOut)
+def save_filters(
+    filters: JobFilters,
+    profile: models.Profile = Depends(require_profile_owner),
+    db: Session = Depends(get_db),
+):
+    """Save this profile's filters; the alert email uses them too."""
+    profile.job_filters = filters.model_dump_json(exclude_defaults=True)
     db.commit()
     db.refresh(profile)
     return profile

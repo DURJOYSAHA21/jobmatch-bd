@@ -11,6 +11,7 @@ from app.config import FETCH_COOLDOWN_MINUTES
 from app.database import get_db
 from app.deadlines import is_expired, open_jobs_filter, parse_date
 from app.fetchers.manager import fetch_and_store
+from app.job_filters import JobFilters, filter_params, job_passes
 from app.security import is_admin, require_admin
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
@@ -24,6 +25,7 @@ _last_fetch_at: float | None = None
 
 @router.get("", response_model=list[schemas.JobOut])
 def list_jobs(
+    filters: JobFilters = Depends(filter_params),
     skip: int = 0,
     limit: int = 500,
     include_closed: bool = Query(False, description="Also list jobs whose deadline has passed."),
@@ -32,12 +34,11 @@ def list_jobs(
     query = db.query(models.Job)
     if not include_closed:
         query = query.filter(open_jobs_filter())
-    return (
-        query.order_by(models.Job.created_at.desc())
-        .offset(skip)
-        .limit(min(limit, 1000))
-        .all()
-    )
+    jobs = query.order_by(models.Job.created_at.desc()).all()
+    # shortcut: filters run in Python over every open job (hundreds today);
+    # move them into SQL if the table grows into the tens of thousands.
+    jobs = [job for job in jobs if job_passes(job, filters)]
+    return jobs[skip : skip + min(limit, 1000)]
 
 
 @router.get("/count")

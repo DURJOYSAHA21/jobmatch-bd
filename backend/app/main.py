@@ -46,6 +46,7 @@ def _ensure_schema():
             "access_token_hash": "VARCHAR(64)",
             "google_sub": "VARCHAR(255)",
             "google_email": "VARCHAR(255) DEFAULT ''",
+            "job_filters": "TEXT DEFAULT ''",
         },
     )
     _add_missing_columns(

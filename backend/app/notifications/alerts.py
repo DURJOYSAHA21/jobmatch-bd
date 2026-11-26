@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app import models
 from app.config import MATCH_EMAIL_THRESHOLD
 from app.deadlines import is_expired
+from app.job_filters import JobFilters, job_passes
 from app.nlp.matcher import compute_match
 from app.notifications.email_sender import send_email
 
@@ -37,8 +38,13 @@ def notify_profiles_of_new_jobs(db: Session, new_jobs: list[models.Job]) -> dict
 
     emails_sent = 0
     for profile in profiles:
+        # The profile's saved filters decide which jobs the email lists.
+        filters = JobFilters.from_stored(profile.job_filters)
+        threshold = max(MATCH_EMAIL_THRESHOLD, filters.min_score or 0)
         matches = []
         for job in new_jobs:
+            if not job_passes(job, filters):
+                continue
             try:
                 result = compute_match(profile, job)
             except Exception as exc:
@@ -49,7 +55,7 @@ def notify_profiles_of_new_jobs(db: Session, new_jobs: list[models.Job]) -> dict
                     exc,
                 )
                 continue
-            if result.overall_score >= MATCH_EMAIL_THRESHOLD:
+            if result.overall_score >= threshold:
                 matches.append((job, result))
 
         if not matches:
