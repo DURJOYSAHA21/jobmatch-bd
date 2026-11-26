@@ -14,7 +14,7 @@ from app.config import RAPIDAPI_KEY
 from app.deadlines import date_from_timestamp, parse_date
 
 JSEARCH_HOST = "jsearch.p.rapidapi.com"
-JSEARCH_URL = f"https://{JSEARCH_HOST}/search"
+JSEARCH_URL = f"https://{JSEARCH_HOST}/search-v2"
 
 # Queries to rotate through — focused on tech/CS roles in Bangladesh.
 # Each query costs 1 API request. With 200 free/month, we can afford
@@ -64,7 +64,6 @@ async def fetch_jsearch_jobs(
                     headers=headers,
                     params={
                         "query": query,
-                        "page": "1",
                         "num_pages": str(num_pages),
                         "country": "bd",
                     },
@@ -72,7 +71,8 @@ async def fetch_jsearch_jobs(
                 resp.raise_for_status()
                 data = resp.json()
 
-                for item in data.get("data", []) or []:
+                items = _job_items(data)
+                for item in items:
                     job_id = item.get("job_id", "")
                     if not job_id or job_id in seen_ids:
                         continue
@@ -93,7 +93,7 @@ async def fetch_jsearch_jobs(
                         "source": "jsearch",
                     })
 
-                print(f"[jsearch] '{query}' → {len(data.get('data', []) or [])} results")
+                print(f"[jsearch] '{query}' → {len(items)} results")
 
             except httpx.HTTPStatusError as e:
                 print(f"[jsearch] HTTP {e.response.status_code} for '{query}': {e}")
@@ -106,6 +106,14 @@ async def fetch_jsearch_jobs(
 
     print(f"[jsearch] Total unique jobs fetched: {len(all_jobs)}")
     return all_jobs
+
+
+def _job_items(data: dict) -> list[dict]:
+    """v5 (/search-v2) returns {"data": {"jobs": [...], "cursor": ...}}; older versions a flat list."""
+    payload = data.get("data")
+    if isinstance(payload, dict):
+        payload = payload.get("jobs")
+    return payload if isinstance(payload, list) else []
 
 
 def _build_location(item: dict) -> str:
