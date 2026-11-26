@@ -98,6 +98,10 @@ ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 # Requests with the admin key skip the wait.
 FETCH_COOLDOWN_MINUTES = int(os.getenv("FETCH_COOLDOWN_MINUTES", "30"))
 
+# LinkedIn search cards have no description; each fetch opens up to this many
+# job pages (new jobs first, then old card-only ones) to get the full text.
+MAX_LINKEDIN_DETAILS = int(os.getenv("MAX_LINKEDIN_DETAILS", "40"))
+
 # Jobs without a deadline (e.g. LinkedIn cards) are hidden once no fetch has
 # seen them for this many days. Jobs with a deadline close the day after it.
 # 0 = never hide jobs that have no deadline.

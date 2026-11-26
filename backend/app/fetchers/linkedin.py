@@ -10,6 +10,7 @@ This is the same data you see when browsing LinkedIn Jobs without
 being logged in.
 """
 
+import asyncio
 import re
 from urllib.parse import quote_plus
 
@@ -19,6 +20,11 @@ from bs4 import BeautifulSoup
 LINKEDIN_URL = (
     "https://www.linkedin.com/jobs-guest/jobs/api/seeMoreJobPostings/search"
 )
+# The public page for one job: full description plus "Employment type" etc.
+LINKEDIN_DETAIL_URL = "https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}"
+# Search cards only give title, company and location; descriptions built from
+# them contain this, so jobs still missing their details can be found later.
+CARD_ONLY_MARKER = " · Company: "
 
 # Search queries focused on tech/CS roles in Bangladesh.
 SEARCH_QUERIES = [
@@ -162,6 +168,54 @@ def _parse_linkedin_cards(html: str) -> list[dict]:
             continue
 
     return jobs
+
+
+def linkedin_job_id(url: str | None) -> str | None:
+    """The numeric job id at the end of a linkedin.com/jobs/view/... link."""
+    match = re.search(r"linkedin\.com/jobs/view/(?:[^/?#]*-)?(\d{6,})", url or "")
+    return match.group(1) if match else None
+
+
+def parse_linkedin_detail(html: str) -> str:
+    """Description text plus the criteria list ("Employment type: Full-time")."""
+    soup = BeautifulSoup(html, "lxml")
+    body = soup.select_one(".show-more-less-html__markup")
+    if not body:
+        return ""
+    parts = [_clean(body.get_text(" ", strip=True))]
+    for item in soup.select("li.description__job-criteria-item"):
+        name, value = item.find("h3"), item.find("span")
+        if name and value:
+            parts.append(f"{_clean(name.get_text())}: {_clean(value.get_text())}")
+    return "\n".join(p for p in parts if p)
+
+
+async def fetch_linkedin_details(urls: list[str], max_fetches: int = 40) -> dict[str, str]:
+    """
+    Full text for up to `max_fetches` LinkedIn job links: {url: text}.
+    Links that fail are left out, so callers keep what they had.
+    """
+    details: dict[str, str] = {}
+    async with httpx.AsyncClient(timeout=20.0, headers=HEADERS, follow_redirects=True) as client:
+        for url in urls[:max_fetches]:
+            job_id = linkedin_job_id(url)
+            if not job_id:
+                continue
+            try:
+                resp = await client.get(LINKEDIN_DETAIL_URL.format(job_id=job_id))
+            except Exception as e:
+                print(f"[linkedin] Detail error for {job_id}: {e}")
+                continue
+            if resp.status_code == 429:
+                print(f"[linkedin] Rate limited — stopping after {len(details)} job pages.")
+                break
+            if resp.status_code == 200:
+                text = parse_linkedin_detail(resp.text)
+                if text:
+                    details[url] = text[:5000]
+            await asyncio.sleep(0.4)  # be gentle: one page at a time
+    print(f"[linkedin] Got details for {len(details)} of {min(len(urls), max_fetches)} jobs")
+    return details
 
 
 def _clean(text: str) -> str:
