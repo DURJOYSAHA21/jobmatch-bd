@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.job_filters import JobFilters
 
@@ -110,7 +110,16 @@ class MatchOut(BaseModel):
 class ShortlistCreate(BaseModel):
     profile_id: int
     job_id: int
-    status: str = "shortlisted"  # saved | shortlisted | not_interested
+    # saved | shortlisted | not_interested | applied | interview | offer | rejected
+    status: str = "shortlisted"
+
+
+class ShortlistUpdate(BaseModel):
+    """Fields left out stay as they are; next_step_date: null clears it."""
+    status: str | None = None
+    notes: str | None = Field(None, max_length=5000)
+    next_step: str | None = Field(None, max_length=200)
+    next_step_date: date | None = None
 
 
 class ShortlistOut(BaseModel):
@@ -119,3 +128,7 @@ class ShortlistOut(BaseModel):
     job: JobOut
     status: str
     created_at: datetime
+    applied_at: datetime | None = None
+    notes: str = ""
+    next_step: str = ""
+    next_step_date: date | None = None

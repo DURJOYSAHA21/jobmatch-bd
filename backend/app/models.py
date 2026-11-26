@@ -117,13 +117,26 @@ class LoginToken(Base):
 
 
 class Shortlist(Base):
+    """
+    A job someone saved or is applying to. Applications happen on the job's
+    own site; this tracks where each one stands.
+    """
+
     __tablename__ = "shortlist"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"))
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id"))
-    status: Mapped[str] = mapped_column(String(30), default="saved")  # saved | shortlisted | not_interested
+    # saved | shortlisted | not_interested | applied | interview | offer | rejected
+    status: Mapped[str] = mapped_column(String(30), default="saved")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    # Set the first time the status becomes applied (or later).
+    applied_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    next_step: Mapped[str] = mapped_column(String(200), default="")
+    next_step_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Day a reminder email covered this entry, so it isn't sent twice.
+    reminded_on: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     profile: Mapped["Profile"] = relationship(back_populates="shortlist_entries")
     job: Mapped["Job"] = relationship()

@@ -25,6 +25,7 @@ from app.fetchers.linkedin import (
     linkedin_job_id,
 )
 from app.notifications.alerts import notify_profiles_of_new_jobs
+from app.notifications.reminders import send_application_reminders
 
 VALID_SOURCES = {"linkedin", "jsearch", "bdjobs"}
 
@@ -136,6 +137,14 @@ async def fetch_and_store(
         except Exception as e:
             print(f"[manager] Notification error: {e}")
 
+    # The daily refresh is the app's only clock, so application reminders
+    # ride along. Each entry is reminded at most once a day.
+    reminders = {"reminder_emails": 0}
+    try:
+        reminders = send_application_reminders(db)
+    except Exception as e:
+        print(f"[manager] Reminder error: {e}")
+
     total_in_db = db.query(models.Job).count()
 
     return {
@@ -144,6 +153,7 @@ async def fetch_and_store(
         "total_jobs_in_db": total_in_db,
         "sources": results,
         "notifications": notifications,
+        "reminders": reminders,
     }
 
 

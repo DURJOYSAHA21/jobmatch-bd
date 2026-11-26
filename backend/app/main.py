@@ -58,6 +58,17 @@ def _ensure_schema():
             "last_seen_at": "TIMESTAMP",
         },
     )
+    _add_missing_columns(
+        "shortlist",
+        tables,
+        {
+            "applied_at": "TIMESTAMP",
+            "notes": "TEXT DEFAULT ''",
+            "next_step": "VARCHAR(200) DEFAULT ''",
+            "next_step_date": "DATE",
+            "reminded_on": "DATE",
+        },
+    )
     if "profiles" in tables:
         # ADD COLUMN can't carry UNIQUE on SQLite, so enforce it with an index.
         # IF NOT EXISTS works on both SQLite and Postgres.
