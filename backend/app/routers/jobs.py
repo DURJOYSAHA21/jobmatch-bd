@@ -1,4 +1,5 @@
 import csv
+import logging
 import math
 import time
 from pathlib import Path
@@ -15,6 +16,7 @@ from app.job_filters import JobFilters, filter_params, job_passes
 from app.security import is_admin, require_admin
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+logger = logging.getLogger("jobmatch")
 
 SEED_CSV_PATH = Path(__file__).resolve().parent.parent / "seed_data" / "jobs_seed.csv"
 
@@ -152,7 +154,18 @@ async def fetch_jobs(
                 )
         _last_fetch_at = now
 
-    result = await fetch_and_store(db, source=source)
+    try:
+        result = await fetch_and_store(db, source=source)
+    except Exception:
+        # An unhandled error becomes a 500 without CORS headers, which the
+        # browser only reports as "Failed to fetch". Send a readable one.
+        logger.exception("Job fetch failed")
+        db.rollback()
+        _last_fetch_at = None  # let the visitor retry instead of waiting out the cooldown
+        raise HTTPException(
+            status_code=502,
+            detail="Fetching new jobs failed. Please try again in a minute.",
+        )
     return result
 
 

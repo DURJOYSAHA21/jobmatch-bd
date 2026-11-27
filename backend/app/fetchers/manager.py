@@ -188,7 +188,13 @@ async def _add_linkedin_details(db: Session, raw_jobs: list[dict], existing: dic
     urls = [job["source_url"] for job in new_jobs] + [job.source_url for job in stale]
     if not urls:
         return
+    # The page fetches can take minutes. Holding the database connection open
+    # (idle in a transaction) that long lets Neon drop it, and the commit after
+    # fails with HTTP 500. close() frees it but keeps the loaded objects;
+    # add_all() re-attaches them so their changes are still saved.
+    db.close()
     details = await fetch_linkedin_details(urls, max_fetches=MAX_LINKEDIN_DETAILS)
+    db.add_all([*existing.values(), *stale])
     for job in new_jobs:
         job["description"] = details.get(job["source_url"], job["description"])
     for job in stale:

@@ -98,3 +98,46 @@ def test_old_card_only_jobs_are_upgraded_and_known_ones_not_refetched(client, db
     assert asked == [old_url]
     db.expire_all()
     assert db.query(models.Job).filter_by(title="Old Role").one().description == "Now with details."
+
+
+def test_no_database_transaction_is_held_while_pages_download(client, db, monkeypatch):
+    """Neon drops a connection left idle that long, and the commit after fails."""
+    done_url = "https://bd.linkedin.com/jobs/view/done-role-222222222"
+    db.add(models.Job(title="Done Role", company="Acme", location="Dhaka", source_url=done_url,
+                      description="A real description we already have."))
+    db.commit()
+    held = []
+
+    async def fake_cards():
+        return [card("Done Role", done_url), card("Backend Developer", URL)]
+
+    async def fake_details(urls, max_fetches):
+        held.append(db.in_transaction())
+        return {URL: "Full text."}
+
+    monkeypatch.setattr(manager, "fetch_linkedin_jobs", fake_cards)
+    monkeypatch.setattr(manager, "fetch_linkedin_details", fake_details)
+    monkeypatch.setattr(manager, "notify_profiles_of_new_jobs", lambda db, jobs: {"emails_sent": 0})
+    asyncio.run(manager.fetch_and_store(db, source="linkedin"))
+
+    assert held == [False]
+    db.expire_all()
+    assert db.query(models.Job).filter_by(title="Done Role").one().last_seen_at is not None
+    assert db.query(models.Job).filter_by(title="Backend Developer").one().description == "Full text."
+
+
+def test_failed_fetch_gives_a_readable_error_the_browser_can_see(client, monkeypatch):
+    from app.routers import jobs
+
+    async def broken(db, source=None):
+        raise RuntimeError("SSL connection has been closed unexpectedly")
+
+    monkeypatch.setattr(jobs, "fetch_and_store", broken)
+    monkeypatch.setattr(jobs, "_last_fetch_at", None)
+    origin = "http://localhost:5173"
+    res = client.post("/jobs/fetch", headers={"Origin": origin})
+
+    assert res.status_code == 502
+    assert "try again" in res.json()["detail"]
+    assert res.headers.get("access-control-allow-origin") == origin
+    assert jobs._last_fetch_at is None  # the visitor may retry straight away
