@@ -2,7 +2,7 @@ import logging
 import traceback
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app import models, schemas
 from app.config import DEFAULT_MATCH_LIMIT
@@ -62,7 +62,12 @@ def get_matches(
 ):
     # Closed jobs (deadline passed, or not seen for JOB_MAX_AGE_DAYS) are
     # never worth ranking: nobody can apply any more.
-    jobs = db.query(models.Job).filter(open_jobs_filter()).all()
+    jobs = (
+        db.query(models.Job)
+        .options(undefer(models.Job.embedding))
+        .filter(open_jobs_filter())
+        .all()
+    )
     if not jobs:
         if db.query(models.Job).count():
             detail = "No open jobs in the database right now: every job's deadline has passed. Fetch more jobs."
@@ -74,6 +79,11 @@ def get_matches(
     jobs = [job for job in jobs if job_passes(job, filters)]
     if not jobs:
         return []
+
+    # Vectors saved by the last fetch: only the profile (and any job fetched
+    # before vectors were saved) still needs the model below.
+    for job in jobs:
+        embeddings.seed_cache(job.description, job.embedding, job.embedding_key)
 
     # Encode every job description in ONE batched call before scoring.
     # Without this, scoring N jobs costs N separate model encodes, which is

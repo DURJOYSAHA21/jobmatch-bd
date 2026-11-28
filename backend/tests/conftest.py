@@ -49,6 +49,7 @@ def fake_embeddings(monkeypatch):
     monkeypatch.setattr(embeddings, "embed_cached", fake_embed)
     monkeypatch.setattr(embeddings, "embed", fake_embed)
     monkeypatch.setattr(embeddings, "warm_cache", lambda texts: None)
+    monkeypatch.setattr(embeddings, "embed_batch", lambda texts: np.array([fake_embed(t) for t in texts]))
     monkeypatch.setattr(embeddings, "preload", lambda: None)
 
 

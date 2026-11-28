@@ -4,6 +4,9 @@
 #   JSearch  - every 3rd day: 12 queries per run keeps it near 120 of the
 #              200 free RapidAPI requests a month
 # One fetch per run, so the 30-minute visitor cooldown never blocks it.
+# Each fetch also saves embeddings for jobs that lack one; the first run
+# after that was added encodes every open job, which takes many minutes on
+# Render's free CPU, hence the long timeouts.
 # The ADMIN_KEY secret (same value as on Render) is optional: it only
 # skips the cooldown when you run this by hand soon after another fetch.
 name: Refresh jobs
@@ -19,7 +22,7 @@ env:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - name: Wake the API (Render free plan sleeps)
         run: curl -sf --retry 10 --retry-delay 15 --retry-all-errors --max-time 60 "$API_URL/" > /dev/null
@@ -30,5 +33,5 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ] && [ $(( 10#$(date -u +%d) % 3 )) -ne 0 ]; then
             url="$url?source=linkedin"
           fi
-          curl -sS --fail-with-body --max-time 600 -X POST "$url" \
+          curl -sS --fail-with-body --max-time 2400 -X POST "$url" \
             -H "X-Admin-Key: ${{ secrets.ADMIN_KEY }}"

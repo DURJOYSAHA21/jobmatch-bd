@@ -92,7 +92,9 @@ def _get_model():
         try:
             from fastembed import TextEmbedding
 
-            _model = TextEmbedding(_MODEL_NAME)
+            # One thread: Render's free plan has a tenth of a CPU, and ONNX
+            # Runtime would otherwise start a thread per host core.
+            _model = TextEmbedding(_MODEL_NAME, threads=1)
         except Exception:
             _load_failed = True
             _load_error = traceback.format_exc()
@@ -127,6 +129,18 @@ def _encode(texts: list[str]) -> np.ndarray:
 
 def _key(text: str) -> str:
     return hashlib.blake2b((text or "").encode("utf-8"), digest_size=16).hexdigest()
+
+
+def text_key(text: str | None) -> str:
+    """Identifies a text's vector; saved next to it in the database."""
+    return _key(text or "")
+
+
+def seed_cache(text: str | None, stored: bytes | None, stored_key: str | None) -> None:
+    """Reuse a vector saved in the database, if it was made from this exact text."""
+    key = text_key(text)
+    if stored and stored_key == key and key not in _cache:
+        _store(text or "", np.frombuffer(stored, dtype=np.float32))
 
 
 def _store(text: str, vector: np.ndarray) -> None:

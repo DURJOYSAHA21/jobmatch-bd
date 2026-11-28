@@ -21,6 +21,12 @@ class Job(Base):
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     # Last time a fetch saw this posting still listed. NULL = only created_at.
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # The description's embedding (float32 bytes), saved when jobs are fetched
+    # so the Matches page only has to encode the profile. embedding_key is
+    # embeddings.text_key() of the description it was made from, so an edited
+    # description is re-encoded. Deferred: only matching needs it.
+    embedding: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
+    embedding_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     # Read from the text on demand (cached), see app/job_facts.py.
     @property

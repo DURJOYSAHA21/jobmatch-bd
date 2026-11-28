@@ -57,6 +57,9 @@ def _ensure_schema():
             # NULL = no known deadline: old rows stay visible.
             "deadline": "DATE",
             "last_seen_at": "TIMESTAMP",
+            # NULL = not encoded yet; the next fetch fills it in.
+            "embedding": "BYTEA" if engine.dialect.name == "postgresql" else "BLOB",
+            "embedding_key": "VARCHAR(32)",
         },
     )
     _add_missing_columns(

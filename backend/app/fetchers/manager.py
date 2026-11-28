@@ -13,11 +13,14 @@ Usage from the API:
     POST /jobs/fetch?source=jsearch   — JSearch only
 """
 
+import asyncio
+
+import numpy as np
 from sqlalchemy.orm import Session, load_only
 
 from app import models
 from app.config import MAX_LINKEDIN_DETAILS
-from app.deadlines import is_expired, utcnow
+from app.deadlines import is_expired, open_jobs_filter, utcnow
 from app.fetchers.linkedin import (
     CARD_ONLY_MARKER,
     fetch_linkedin_details,
@@ -76,7 +79,12 @@ async def fetch_and_store(
             results["bdjobs"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
 
     if not raw_jobs:
-        return {"status": "no_results", "sources": results, "reminders": _send_reminders(db)}
+        return {
+            "status": "no_results",
+            "sources": results,
+            "reminders": _send_reminders(db),
+            "embedded": await _save_job_embeddings(db),
+        }
 
     # ── Deduplicate against existing DB jobs ──
     existing: dict[str, models.Job] = {}
@@ -147,7 +155,51 @@ async def fetch_and_store(
         "sources": results,
         "notifications": notifications,
         "reminders": reminders,
+        "embedded": await _save_job_embeddings(db),
     }
+
+
+async def _save_job_embeddings(db: Session) -> int:
+    """
+    Encode every open job whose saved embedding is missing or was made from an
+    older description, and save it, so the Matches page only has to encode the
+    profile. Returns how many jobs were encoded.
+
+    On Render's free CPU this takes ~1-2 s per job: minutes for the first
+    backfill, seconds for a day's new jobs. The model runs in a worker thread
+    so the server keeps answering other requests, and without a database
+    connection held open, since Neon drops idle ones.
+    """
+    from app.nlp import embeddings
+
+    try:
+        rows = (
+            db.query(models.Job.id, models.Job.description, models.Job.embedding_key)
+            .filter(open_jobs_filter())
+            .all()
+        )
+        db.rollback()  # release the connection before the slow part
+        todo = [(job_id, text or "") for job_id, text, key in rows if key != embeddings.text_key(text)]
+        if not todo:
+            return 0
+        vectors = await asyncio.to_thread(embeddings.embed_batch, [text for _, text in todo])
+        db.bulk_update_mappings(
+            models.Job,
+            [
+                {
+                    "id": job_id,
+                    "embedding": np.asarray(vector, dtype=np.float32).tobytes(),
+                    "embedding_key": embeddings.text_key(text),
+                }
+                for (job_id, text), vector in zip(todo, vectors)
+            ],
+        )
+        db.commit()
+        return len(todo)
+    except Exception as e:
+        db.rollback()
+        print(f"[manager] Embedding error: {e}")
+        return 0
 
 
 def _send_reminders(db: Session) -> dict:
