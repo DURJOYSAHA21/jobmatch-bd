@@ -1,8 +1,3 @@
-# Force CPU PyTorch — default Linux torch pulls multi-GB NVIDIA CUDA wheels
-# that break Render free/starter deploys (disk, time, and RAM).
---extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.5.1+cpu
-
 fastapi==0.115.6
 uvicorn[standard]==0.32.1
 sqlalchemy==2.0.36
@@ -15,7 +10,9 @@ psycopg2-binary==2.9.10
 spacy==3.8.2
 # spaCy 3.8 imports click, but newer typer versions no longer install it.
 click>=8.1,<9
-sentence-transformers==3.3.1
+# Sentence embeddings on ONNX Runtime: no PyTorch, so the API fits in
+# Render's 512 MB free plan (see app/nlp/embeddings.py)
+fastembed==0.9.1
 pdfplumber==0.11.4
 
 # Sign in with Google: verifies Google ID tokens (requests is its HTTP transport)

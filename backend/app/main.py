@@ -97,7 +97,7 @@ def _preload_model():
     Load the embedding model in the background once the server is up.
 
     Without this, the first person to open the Matches tab pays for importing
-    torch/transformers AND loading the (80MB) model. Running it here — in a
+    the embedding runtime AND loading the (80MB) model. Running it here — in a
     thread, so it never delays opening the port — means that cost is usually
     already paid by the time somebody clicks.
     """

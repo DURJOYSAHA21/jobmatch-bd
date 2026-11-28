@@ -1,18 +1,24 @@
-"""Thin wrapper around sentence-transformers so the rest of the app never
-touches the model directly.
+"""Thin wrapper around the embedding model so the rest of the app never
+touches it directly.
 
 Model choice: all-MiniLM-L6-v2 — 80MB, runs fine on a CPU-only free-tier
 dyno, and is the standard baseline for semantic-similarity tasks like this
 one. Swap it for a bigger model later if match quality needs it; nothing
 outside this file would need to change.
 
+Runtime: fastembed (ONNX Runtime), not sentence-transformers + PyTorch. Same
+model, same vectors, but PyTorch alone needs ~350 MB and peaked near 700 MB
+encoding the jobs table, so Render's 512 MB free plan killed the server
+mid-request and the browser only saw "Failed to fetch". fastembed loads in
+~185 MB and peaks near 320 MB with batches of _BATCH_SIZE texts.
+
 IMPORTANT — lazy loading
 ------------------------
-`sentence_transformers` drags in torch and transformers: ~4 seconds of import
-on a fast machine, and far longer on a throttled free-tier instance.
+Importing the runtime and loading the model takes seconds, far longer on a
+throttled free-tier instance.
 
 uvicorn must finish importing the app BEFORE it can bind a port, and hosts
-like Render kill a deploy that hasn't opened a port in time. Importing torch
+like Render kill a deploy that hasn't opened a port in time. Importing it
 at module scope therefore risks the deploy failing outright with
 "No open ports detected". So the heavy import happens inside `_get_model()`,
 on the first request that actually needs an embedding — long after the port
@@ -43,7 +49,11 @@ import traceback
 
 import numpy as np
 
-_MODEL_NAME = "all-MiniLM-L6-v2"
+_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+
+# Texts encoded per step. Bigger batches are barely faster but use far more
+# memory (16 peaked at ~440 MB, fastembed's default of 256 at ~2 GB).
+_BATCH_SIZE = 8
 
 # Roughly 4x the number of jobs you'd have before moving to a real vector store.
 _CACHE_LIMIT = 20_000
@@ -80,9 +90,9 @@ def _get_model():
         if _model is not None:
             return _model
         try:
-            from sentence_transformers import SentenceTransformer
+            from fastembed import TextEmbedding
 
-            _model = SentenceTransformer(_MODEL_NAME)
+            _model = TextEmbedding(_MODEL_NAME)
         except Exception:
             _load_failed = True
             _load_error = traceback.format_exc()
@@ -106,6 +116,13 @@ def load_error() -> str | None:
         return None
     except Exception:
         return _load_error
+
+
+def _encode(texts: list[str]) -> np.ndarray:
+    """L2-normalized vectors, one row per text."""
+    with _lock:
+        vectors = np.array(list(_get_model().embed(texts, batch_size=_BATCH_SIZE)))
+    return vectors / np.linalg.norm(vectors, axis=1, keepdims=True).clip(min=1e-12)
 
 
 def _key(text: str) -> str:
@@ -136,11 +153,7 @@ def warm_cache(texts: list[str]) -> None:
     if not missing:
         return
 
-    with _lock:
-        vectors = _get_model().encode(missing, normalize_embeddings=True)
-
-    if len(missing) == 1:
-        vectors = vectors.reshape(1, -1)
+    vectors = _encode(missing)
 
     for text, vector in zip(missing, vectors):
         _store(text, vector)
@@ -161,8 +174,7 @@ def embed_cached(text: str) -> np.ndarray:
         _hits += 1
         return cached
 
-    with _lock:
-        vector = _get_model().encode(text, normalize_embeddings=True)
+    vector = _encode([text])[0]
 
     _store(text, vector)
     _misses += 1
@@ -170,8 +182,7 @@ def embed_cached(text: str) -> np.ndarray:
 
 
 def embed_batch(texts: list[str]) -> np.ndarray:
-    with _lock:
-        return _get_model().encode(texts, normalize_embeddings=True)
+    return _encode(texts)
 
 
 def cache_stats() -> dict:
@@ -188,7 +199,7 @@ def cache_stats() -> dict:
 
 
 def cosine_similarity(vec_a: np.ndarray, vec_b: np.ndarray) -> float:
-    # Vectors are already L2-normalized (normalize_embeddings=True above),
+    # Vectors are already L2-normalized (see _encode above),
     # so cosine similarity is just the dot product.
     return float(np.dot(vec_a, vec_b))
 

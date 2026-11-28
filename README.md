@@ -97,7 +97,7 @@ the score.
 | Layer | Tech |
 |---|---|
 | Backend | Python 3.11, FastAPI, SQLAlchemy, Pydantic |
-| NLP | sentence-transformers (`all-MiniLM-L6-v2`), spaCy `PhraseMatcher`, pdfplumber |
+| NLP | fastembed (`all-MiniLM-L6-v2` on ONNX Runtime), spaCy `PhraseMatcher`, pdfplumber |
 | Job fetching | httpx, BeautifulSoup |
 | Database | PostgreSQL in production (Neon); SQLite file for local development |
 | Frontend | React, Vite, Tailwind CSS |
@@ -144,14 +144,14 @@ npm run dev
 The first match request takes a few seconds while the embedding model
 (~80 MB) downloads. It is cached after that.
 
-`requirements.txt` installs the CPU-only build of PyTorch, which is much
-smaller than the default GPU build.
+The model runs on ONNX Runtime (fastembed) instead of PyTorch, so the API
+fits in the 512 MB of Render's free plan.
 
 ## Tests
 
 ```bash
 cd backend
-pip install -r requirements-dev.txt   # no PyTorch needed
+pip install -r requirements-dev.txt   # no embedding model needed
 python -m pytest
 ```
 

@@ -76,9 +76,8 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 | Hybrid score (embeddings + structured signals) instead of one model | Embeddings catch meaning ("neural networks" ≈ "deep learning"); the skill list catches hard requirements ("must know Docker") that embeddings blur | Weights are hand-tuned, not learned |
 | Explanations by rules, not an LLM | Free, instant, deterministic, never contradicts the score; easy to defend in an interview | Less natural wording |
 | spaCy `PhraseMatcher` + taxonomy, not a trained NER model | No model download, predictable, handles aliases | Only knows the ~55 listed skills |
-| `all-MiniLM-L6-v2` | Small (~80 MB), CPU-friendly, good enough for short texts | Loading still needs ~1 GB RAM with PyTorch, tight on free hosting |
-| Model loaded lazily in a background thread | Render must see the port open fast; importing torch takes seconds | The first match after a cold start can be slow |
-| CPU-only PyTorch wheel | The default Linux wheel pulls multi-GB CUDA packages that break free deploys | No GPU (not needed) |
+| `all-MiniLM-L6-v2` | Small (~80 MB), CPU-friendly, good enough for short texts | Runs on fastembed (ONNX Runtime): PyTorch peaked near 700 MB and crashed the 512 MB free plan |
+| Model loaded lazily in a background thread | Render must see the port open fast; loading the model takes seconds | The first match after a cold start can be slow |
 | No user accounts; a secret token per profile | Zero-friction demo (no sign-up), but still private: only the creating browser can use a profile | Clearing browser storage loses the profile; no cross-device login |
 | Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |

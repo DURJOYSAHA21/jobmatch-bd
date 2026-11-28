@@ -20,8 +20,8 @@ on the newest Python versions (checked on 3.14).
 
 | Task | Command |
 |---|---|
-| Install (full, with PyTorch) | `pip install -r requirements.txt` |
-| Install (tests only, no PyTorch) | `pip install -r requirements-dev.txt` |
+| Install (full, with the embedding model) | `pip install -r requirements.txt` |
+| Install (tests only, no embedding model) | `pip install -r requirements-dev.txt` |
 | Run the API | `uvicorn app.main:app --reload` → <http://localhost:8000/docs> |
 | Load sample jobs | `curl -X POST http://localhost:8000/jobs/seed` |
 | **Run tests** | `python -m pytest` |
@@ -83,7 +83,7 @@ frontend/src/
 
 ### Code
 
-- **Never import `sentence_transformers` or `torch` at module level.** The
+- **Never import `fastembed` at module level.** The
   import takes several seconds, and Render needs the port open before that.
   `embeddings._get_model()` imports lazily; keep it that way.
 - **Adding a database column:** there is no Alembic. Add the column to
@@ -108,7 +108,7 @@ frontend/src/
 - Tests must not hit the network: fake `fetch_and_store` (see
   `tests/test_admin.py`) and never call the real fetchers.
 - The embedding model is replaced by `fake_embed` in `conftest.py`. Don't
-  add tests that need PyTorch; CI doesn't install it.
+  add tests that need the real model; CI doesn't install it.
 
 ### Definition of done
 

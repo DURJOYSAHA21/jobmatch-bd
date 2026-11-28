@@ -3,10 +3,10 @@ Shared test setup.
 
 - Every test session gets its own throwaway SQLite file, so tests never touch
   a real database.
-- The embedding model (sentence-transformers + torch, ~1 GB installed) is
+- The embedding model (fastembed on ONNX Runtime) is
   replaced by a tiny bag-of-words fake. The matcher code under test is the
   real one; only the vectors are fake. This keeps the tests fast and lets CI
-  run without PyTorch.
+  run without the model.
 """
 import hashlib
 import os

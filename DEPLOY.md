@@ -49,7 +49,7 @@ Tables are created automatically on backend startup.
    - **Runtime:** Python 3
    - **Build Command:** `pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt`
    - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - Requirements pin **CPU-only** `torch` (no NVIDIA CUDA downloads).
+   - No PyTorch: embeddings run on ONNX Runtime (fastembed), so the API fits in 512 MB.
 3. Environment variables:
 
 | Key | Value |

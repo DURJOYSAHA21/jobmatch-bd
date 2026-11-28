@@ -1,5 +1,5 @@
 # Test dependencies. The tests replace the embedding model with a fake, so
-# they don't need PyTorch or sentence-transformers:
+# they don't need fastembed or ONNX Runtime:
 #   pip install -r requirements-dev.txt
 #   python -m pytest
 fastapi==0.115.6
