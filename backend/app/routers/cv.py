@@ -6,12 +6,13 @@ profile id, so another user's document id gives 404.
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app import models
-from app.cvdoc import CVData, blank_cv, sync_profile
+from app import cvimport, llm, models
+from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, MAX_CV_MB
+from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
 from app.database import get_db
 from app.security import require_profile_owner
 
@@ -145,3 +146,67 @@ def delete_document(doc_id: int, profile: models.Profile = Depends(require_profi
 def blank_draft(profile: models.Profile = Depends(require_profile_owner)):
     """A starting CV filled from the profile; not saved until the user saves it."""
     return blank_cv(profile)
+
+
+class ImportOut(BaseModel):
+    data: CVData
+    ai_used: bool
+    # Why AI wasn't used: no_ai | no_consent | quota | ai_failed ("" when it was).
+    reason: str
+
+
+def _ai_calls_today(db: Session, kind: str, profile_id: int | None = None) -> int:
+    midnight = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    query = db.query(models.AIUsage).filter(models.AIUsage.kind == kind, models.AIUsage.created_at >= midnight)
+    if profile_id is not None:
+        query = query.filter(models.AIUsage.profile_id == profile_id)
+    return query.count()
+
+
+@router.post("/{profile_id}/import", response_model=ImportOut)
+async def import_cv(
+    file: UploadFile,
+    profile: models.Profile = Depends(require_profile_owner),
+    db: Session = Depends(get_db),
+):
+    """
+    Turn a PDF or DOCX into a CV draft for the user to review; nothing is
+    saved here. AI structures it when the user agreed and has quota left;
+    otherwise the text comes back in one section to split up by hand.
+    """
+    max_bytes = int(MAX_CV_MB * 1024 * 1024)
+    data = await file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise HTTPException(status_code=413, detail=f"File is too large (max {MAX_CV_MB:g} MB)")
+    try:
+        text = cvimport.extract_text(file.filename, data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    if not llm.available():
+        reason = "no_ai"
+    elif profile.ai_consent_at is None:
+        reason = "no_consent"
+    elif (
+        _ai_calls_today(db, "import", profile.id) >= AI_IMPORTS_PER_DAY
+        or _ai_calls_today(db, "import") >= AI_GLOBAL_DAILY_CAP
+    ):
+        reason = "quota"
+    else:
+        try:
+            structured = cvimport.structure(text)
+        except llm.Unavailable:
+            reason = "ai_failed"
+        else:
+            db.add(models.AIUsage(profile_id=profile.id, kind="import"))
+            db.commit()
+            return ImportOut(data=structured, ai_used=True, reason="")
+    return ImportOut(data=from_raw_text(text), ai_used=False, reason=reason)
+
+
+@router.post("/{profile_id}/ai-consent")
+def give_ai_consent(profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
+    """The user agreed that AI features send their CV to the LLM provider (one time)."""
+    profile.ai_consent_at = profile.ai_consent_at or datetime.utcnow()
+    db.commit()
+    return {"ai_consent_at": profile.ai_consent_at}

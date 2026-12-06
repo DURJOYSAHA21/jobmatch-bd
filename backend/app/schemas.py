@@ -2,6 +2,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import llm as _llm
+
 from app.job_filters import JobFilters
 
 
@@ -37,6 +39,9 @@ class ProfileOut(ProfileCreate):
     account_email: str | None = ""
     # True for a profile from before accounts: the frontend asks to create one.
     is_anonymous: bool = False
+    # AI features: whether this server has them, and when the user agreed.
+    ai_available: bool = Field(default_factory=lambda: _llm.available())
+    ai_consent_at: datetime | None = None
     # Change with PUT /profile/{id}/filters.
     job_filters: JobFilters = JobFilters()
 
