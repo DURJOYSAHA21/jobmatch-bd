@@ -26,13 +26,14 @@ async function request(path, options = {}) {
   return (await send(path, options)).json();
 }
 
-export const api = {
-  createProfile: async (payload) => {
-    const profile = await request("/profile", { method: "POST", body: JSON.stringify(payload) });
-    localStorage.setItem(TOKEN_KEY, profile.access_token);
-    return profile;
-  },
+// Keep the token from a response that signs this browser in.
+async function loggedIn(pending) {
+  const profile = await pending;
+  localStorage.setItem(TOKEN_KEY, profile.access_token);
+  return profile;
+}
 
+export const api = {
   updateProfile: (id, payload) =>
     request(`/profile/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
 
@@ -51,6 +52,35 @@ export const api = {
 
   // Revokes only this browser's sign-in; other devices stay signed in.
   logout: () => request("/auth/logout", { method: "POST" }),
+
+  // Email/password accounts. Sign-up sends a link; verify, login and reset
+  // return the profile plus this browser's token, like googleSignIn.
+  // profileId: this browser's anonymous profile, kept if its token matches.
+  signup: (email, password, profileId = null) =>
+    request("/auth/signup", {
+      method: "POST",
+      body: JSON.stringify({ email, password, profile_id: profileId }),
+    }),
+
+  verifyEmail: (token) =>
+    loggedIn(request("/auth/verify", { method: "POST", body: JSON.stringify({ token }) })),
+
+  resendVerification: (email) =>
+    request("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
+
+  login: (email, password) =>
+    loggedIn(request("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })),
+
+  forgotPassword: (email) =>
+    request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
+
+  resetPassword: (token, password) =>
+    loggedIn(
+      request("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) }),
+    ),
+
+  deleteAccount: (id) =>
+    request(`/profile/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
 
   // The saved CV needs the profile token, so a plain <a href> can't fetch it:
   // download it as a blob and hand it to the browser.

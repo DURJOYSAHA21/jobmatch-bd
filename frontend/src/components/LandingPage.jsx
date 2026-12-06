@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import { api } from "../api";
-import GoogleSignInButton from "./GoogleSignInButton";
+import AccountPanel from "./AccountPanel";
 import ThemeToggle from "./ThemeToggle";
 
 const FEATURES = [
@@ -27,6 +27,8 @@ export default function LandingPage({
   onProfileReady,
   onManualEntry,
   onGoogleCredential,
+  onLoggedIn,
+  resetToken = null, // opened from a password-reset email
   onSignOut,
   authError,
 }) {
@@ -53,20 +55,10 @@ export default function LandingPage({
     setUploading(true);
 
     try {
-      // Step 1: Create a blank profile (unless signed in with Google already)
-      setUploadPhase("creating");
-      const profile =
-        existingProfile ??
-        (await api.createProfile({
-          name: "",
-          education: "",
-          skills: "",
-          interests: "",
-          experience: "",
-          location: "",
-        }));
+      // The upload zone only shows once signed in (existingProfile is set).
+      const profile = existingProfile;
 
-      // Step 2: Upload CV to that profile
+      // Upload the CV to that profile
       setUploadPhase("parsing");
       const result = await api.uploadCV(profile.id, file);
 
@@ -236,29 +228,29 @@ export default function LandingPage({
           </h1>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {existingProfile ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="text-xs text-muted hover:text-ink transition-colors"
-            >
-              Sign out
-            </button>
-          ) : (
-            <GoogleSignInButton onCredential={onGoogleCredential} />
+          {existingProfile && (
+            <>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="text-xs text-muted hover:text-ink transition-colors"
+              >
+                Sign out
+              </button>
+              <button
+                type="button"
+                onClick={onManualEntry}
+                className="text-xs text-muted hover:text-ink font-medium py-1.5 px-3 rounded-card border border-line hover:border-ink transition-colors"
+              >
+                Build profile manually
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={onManualEntry}
-            className="text-xs text-muted hover:text-ink font-medium py-1.5 px-3 rounded-card border border-line hover:border-ink transition-colors"
-          >
-            Build profile manually
-          </button>
           <ThemeToggle />
         </div>
       </header>
 
-      {authError && (
+      {authError && existingProfile && (
         <p className="text-sm text-coral text-center px-6 animate-fade-in">{authError}</p>
       )}
 
@@ -283,11 +275,23 @@ export default function LandingPage({
             </h2>
             <p className="text-base text-muted max-w-lg mx-auto leading-relaxed">
               {existingProfile
-                ? `Welcome${existingProfile.name ? `, ${existingProfile.name}` : ""}! You're signed in as ${existingProfile.google_email}. Upload your CV to finish your profile.`
-                : "Upload your CV and our semantic engine will rank open positions against your real skills — not just keywords."}
+                ? `Welcome${existingProfile.name ? `, ${existingProfile.name}` : ""}! You're signed in as ${existingProfile.account_email || existingProfile.google_email}. Upload your CV to finish your profile.`
+                : "Create a free account, upload your CV, and our semantic engine will rank open positions against your real skills — not just keywords."}
             </p>
           </div>
 
+          {/* Not signed in: account panel. Signed in (new account): CV upload. */}
+          {!existingProfile ? (
+            <div className="mb-8 animate-slide-up" style={{ animationDelay: "100ms" }}>
+              <AccountPanel
+                resetToken={resetToken}
+                onLoggedIn={onLoggedIn}
+                onGoogleCredential={onGoogleCredential}
+                authError={authError}
+              />
+            </div>
+          ) : (
+            <>
           {/* Upload zone */}
           <div
             className={`drop-zone p-8 sm:p-10 cursor-pointer mb-8 animate-slide-up ${
@@ -329,6 +333,8 @@ export default function LandingPage({
               </p>
             )}
           </div>
+            </>
+          )}
 
           {/* Feature cards */}
           <div

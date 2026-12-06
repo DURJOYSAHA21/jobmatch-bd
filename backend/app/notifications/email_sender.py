@@ -34,11 +34,9 @@ def send_email(to: str, subject: str, body: str) -> bool:
         return False
 
     if not email_configured():
-        logger.info(
-            "SMTP not configured — skipped email to %s (subject: %s)",
-            to,
-            subject,
-        )
+        # Local development has no SMTP: print the email, so its links
+        # (verify, reset) can be opened. Production always sets SMTP_HOST.
+        logger.warning("SMTP not configured, email not sent. To: %s | %s\n%s", to, subject, body)
         return False
 
     msg = EmailMessage()
