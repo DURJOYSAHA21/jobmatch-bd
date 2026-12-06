@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, load_only
 
 from app import models
 from app.deadlines import is_expired, open_jobs_filter, utcnow
+from app.accounts import cleanup as account_cleanup
 from app.fetchers.jsearch import fetch_jsearch_jobs
 from app.notifications.alerts import notify_profiles_of_new_jobs
 from app.notifications.reminders import send_application_reminders
@@ -124,8 +125,12 @@ async def fetch_and_store(
 
 
 async def daily_maintenance(db: Session) -> dict:
-    """Application reminders, and embeddings for jobs that lack one. Runs daily, fetch or not."""
-    return {"reminders": _send_reminders(db), "embedded": await _save_job_embeddings(db)}
+    """Reminders, account clean-up, and embeddings for jobs that lack one. Runs daily, fetch or not."""
+    return {
+        "reminders": _send_reminders(db),
+        "accounts": account_cleanup(db),
+        "embedded": await _save_job_embeddings(db),
+    }
 
 
 async def _save_job_embeddings(db: Session) -> int:

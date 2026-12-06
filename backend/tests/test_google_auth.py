@@ -171,3 +171,30 @@ def test_verifier_refuses_when_not_configured(monkeypatch):
     monkeypatch.setattr(google_auth, "GOOGLE_CLIENT_ID", "")
     with pytest.raises(google_auth.GoogleAuthError):
         google_auth.verify_google_credential("x")
+
+
+# ---------- Google and email/password accounts ----------
+
+from test_accounts import PASSWORD, inbox, link_token, login, signup, verified_account  # noqa: E402,F401
+
+
+def test_google_with_a_verified_accounts_email_opens_that_account(client, inbox):
+    account = verified_account(client, inbox, email="gina@gmail.com")
+    data = sign_in(client, email="Gina@Gmail.com").json()
+    assert data["id"] == account["id"] and data["is_new"] is False
+    assert login(client, email="gina@gmail.com").status_code == 200  # password still works
+
+
+def test_google_takes_over_an_unverified_signup_and_drops_its_password(client, inbox):
+    # Someone signed up with Gina's address but could never confirm it.
+    assert signup(client, email="gina@gmail.com").status_code == 201
+    data = sign_in(client, email="gina@gmail.com").json()
+    assert data["account_email"] == "gina@gmail.com"
+    assert login(client, email="gina@gmail.com").status_code == 401  # their password is gone
+
+
+def test_new_google_profile_gets_the_account_email(client, inbox):
+    data = sign_in(client, email="New@Gmail.com").json()
+    assert data["account_email"] == "new@gmail.com" and data["is_anonymous"] is False
+    # Sign-up with the same email now says it's taken.
+    assert signup(client, email="new@gmail.com").status_code == 409

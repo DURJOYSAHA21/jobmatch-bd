@@ -39,6 +39,20 @@ def update_profile(
     return profile
 
 
+@router.delete("/{profile_id}")
+def delete_account(
+    payload: schemas.DeleteAccountIn,
+    profile: models.Profile = Depends(require_profile_owner),
+    db: Session = Depends(get_db),
+):
+    """Delete the account and everything in it: CV, tracker, sign-ins (privacy policy)."""
+    if payload.confirm != "DELETE":
+        raise HTTPException(status_code=400, detail='Type DELETE to confirm')
+    db.delete(profile)  # cascades: CV, tracker, login and email tokens
+    db.commit()
+    return {"status": "deleted"}
+
+
 @router.put("/{profile_id}/filters", response_model=schemas.ProfileOut)
 def save_filters(
     filters: JobFilters,

@@ -187,3 +187,66 @@ def test_responses_never_contain_secrets(client, inbox):
     body = str(verified) + login(client).text
     for secret in ("password_hash", "token_hash", "scrypt$", "access_token_hash"):
         assert secret not in body
+
+
+# ---------- Deleting an account, clean-up ----------
+
+def test_delete_account_removes_everything(seeded_client, db):
+    from conftest import make_profile
+
+    me = make_profile(seeded_client)
+    other = make_profile(seeded_client)
+    headers = {"X-Profile-Token": me["access_token"]}
+    job_id = seeded_client.get("/jobs").json()[0]["id"]
+    assert seeded_client.post("/shortlist", json={"profile_id": me["id"], "job_id": job_id, "status": "saved"}, headers=headers).status_code == 200
+    url = f"/profile/{me['id']}"
+    assert seeded_client.request("DELETE", url, json={"confirm": "no"}, headers=headers).status_code == 400
+    assert seeded_client.request("DELETE", url, json={"confirm": "DELETE"}, headers={"X-Profile-Token": other["access_token"]}).status_code == 403
+    assert seeded_client.request("DELETE", url, json={"confirm": "DELETE"}, headers=headers).status_code == 200
+    db.expire_all()
+    assert db.get(models.Profile, me["id"]) is None
+    assert db.query(models.Shortlist).filter_by(profile_id=me["id"]).count() == 0
+    assert db.query(models.LoginToken).filter_by(profile_id=me["id"]).count() == 0
+    assert db.get(models.Profile, other["id"]) is not None
+
+
+def test_cleanup_drops_signups_never_verified_after_7_days(client, inbox, db):
+    signup(client, email="old@example.com")
+    signup(client, email="recent@example.com")
+    verified_account(client, inbox, email="done@example.com")
+    anon = make_anonymous_profile(name="Anon", skills="Python")
+    signup(client, email="anon@example.com", profile_id=anon["id"], headers={"X-Profile-Token": anon["access_token"]})
+    week_ago = datetime.utcnow() - timedelta(days=8)
+    for email in ("old@example.com", "anon@example.com"):
+        profile = db.query(models.Profile).filter_by(account_email=email).one()
+        db.query(models.EmailToken).filter_by(profile_id=profile.id).update({"created_at": week_ago})
+    db.commit()
+
+    assert accounts.cleanup(db)["unverified_accounts"] == 2
+    db.expire_all()
+    emails = {p.account_email for p in db.query(models.Profile)}
+    assert emails == {"recent@example.com", "done@example.com", None}
+    kept = db.get(models.Profile, anon["id"])  # the anonymous profile keeps its data
+    assert kept.skills == "Python" and kept.password_hash is None
+
+
+def test_cleanup_forgets_old_login_failures(client, db):
+    db.add(models.LoginAttempt(email="x@example.com", ip="1.2.3.4", created_at=datetime.utcnow() - timedelta(days=2)))
+    db.add(models.LoginAttempt(email="y@example.com", ip="1.2.3.4"))
+    db.commit()
+    accounts.cleanup(db)
+    assert [a.email for a in db.query(models.LoginAttempt)] == ["y@example.com"]
+
+
+def test_daily_maintenance_runs_the_cleanup(client, monkeypatch):
+    import asyncio
+
+    from app.fetchers import manager
+
+    called = []
+    monkeypatch.setattr(manager, "account_cleanup", lambda db: called.append(1) or {})
+    from app.database import SessionLocal
+
+    with SessionLocal() as session:
+        asyncio.run(manager.daily_maintenance(session))
+    assert called == [1]

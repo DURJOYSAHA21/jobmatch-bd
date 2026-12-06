@@ -7,10 +7,13 @@ Anonymous profiles still work exactly as before. Signing in either:
 - creates a new, empty profile for the account.
 Each sign-in returns a fresh token for that browser (see models.LoginToken).
 """
+from datetime import datetime
+
 from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas
+from app.accounts import normalize_email
 from app.config import GOOGLE_CLIENT_ID
 from app.database import get_db
 from app.google_auth import GoogleAuthError, verify_google_credential
@@ -34,9 +37,19 @@ def google_login(
 
     sub = str(claims["sub"])
     google_email = (claims.get("email") or "")[:255]
+    account_email = normalize_email(google_email)
     is_new = False
 
     profile = db.query(models.Profile).filter_by(google_sub=sub).first()
+    if profile is None and account_email:
+        # Google has verified this address: it opens the account that uses it.
+        profile = db.query(models.Profile).filter_by(account_email=account_email).first()
+        if profile is not None:
+            profile.google_sub = sub
+            if profile.email_verified_at is None:
+                # Whoever signed up with this address never proved it. Drop
+                # their password so it can't open the owner's account.
+                profile.password_hash = None
     if profile is None and payload.profile_id is not None:
         # Keep this browser's existing profile, but only if the token proves
         # it's theirs. A stale or foreign id just falls through to a new profile.
@@ -58,6 +71,12 @@ def google_login(
         is_new = True
 
     profile.google_email = google_email
+    if not profile.account_email and account_email:
+        taken = db.query(models.Profile.id).filter_by(account_email=account_email).first()
+        if not taken:
+            profile.account_email = account_email
+    if profile.account_email == account_email:
+        profile.email_verified_at = profile.email_verified_at or datetime.utcnow()
     if not profile.name:
         profile.name = (claims.get("name") or "")[:200]
     db.flush()  # assigns profile.id for a new profile
