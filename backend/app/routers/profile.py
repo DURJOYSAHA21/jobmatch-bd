@@ -10,22 +10,15 @@ from app.config import MAX_CV_MB, MAX_TOTAL_CV_MB
 from app.database import get_db
 from app.job_filters import JobFilters
 from app.nlp.cv_parser import parse_cv
-from app.security import new_profile_token, require_profile_owner
+from app.security import require_profile_owner
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
 
-@router.post("", response_model=schemas.ProfileCreatedOut)
-def create_profile(payload: schemas.ProfileCreate, db: Session = Depends(get_db)):
-    token, token_hash = new_profile_token()
-    profile = models.Profile(**payload.model_dump(), access_token_hash=token_hash)
-    db.add(profile)
-    db.commit()
-    db.refresh(profile)
-    # The only time the token is sent: the database keeps just its hash.
-    return schemas.ProfileCreatedOut(
-        **schemas.ProfileOut.model_validate(profile).model_dump(), access_token=token
-    )
+@router.post("", status_code=410)
+def create_profile():
+    """Gone: profiles come with an account now (POST /auth/signup or Google)."""
+    raise HTTPException(status_code=410, detail="Create an account to continue")
 
 
 @router.get("/{profile_id}", response_model=schemas.ProfileOut)

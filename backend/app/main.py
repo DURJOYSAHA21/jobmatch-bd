@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
 from app.compliance import purge_scraped_jobs
 from app.database import SessionLocal
-from app.routers import auth, insights, jobs, match, profile, shortlist
+from app.routers import account, auth, insights, jobs, match, profile, shortlist
 
 logger = logging.getLogger("jobmatch")
 
@@ -27,6 +27,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(account.router)
 app.include_router(profile.router)
 app.include_router(jobs.router)
 app.include_router(match.router)

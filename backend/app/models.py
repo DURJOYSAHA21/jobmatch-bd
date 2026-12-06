@@ -111,6 +111,11 @@ class Profile(Base):
         back_populates="profile", cascade="all, delete-orphan"
     )
 
+    @property
+    def is_anonymous(self) -> bool:
+        """A profile from before accounts: opened only by its browser's token."""
+        return not self.account_email and not self.google_sub
+
 
 class CVFile(Base):
     """

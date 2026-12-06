@@ -33,6 +33,10 @@ class ProfileOut(ProfileCreate):
     # Set when the profile is linked to a Google account (read-only: not in
     # ProfileCreate, so PUT /profile can't change it).
     google_email: str = ""
+    # The login email of an email/password account ("" for none).
+    account_email: str | None = ""
+    # True for a profile from before accounts: the frontend asks to create one.
+    is_anonymous: bool = False
     # Change with PUT /profile/{id}/filters.
     job_filters: JobFilters = JobFilters()
 
@@ -60,6 +64,39 @@ class GoogleLoginOut(ProfileCreatedOut):
     # True when this sign-in created a brand-new, empty profile, so the
     # frontend can ask for a CV next.
     is_new: bool
+
+
+# ---------- Email/password accounts (routers/account.py) ----------
+
+Password = Field(min_length=10, max_length=128)
+
+
+class SignupIn(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Password
+    # Optional: this browser's anonymous profile, kept if X-Profile-Token opens it.
+    profile_id: int | None = None
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=128)
+
+
+class EmailIn(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class TokenIn(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class ResetPasswordIn(TokenIn):
+    password: str = Password
+
+
+class DeleteAccountIn(BaseModel):
+    confirm: str
 
 
 class CVParseOut(BaseModel):
