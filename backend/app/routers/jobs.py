@@ -2,7 +2,10 @@ import csv
 import logging
 from pathlib import Path
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -36,6 +39,42 @@ def list_jobs(
     # move them into SQL if the table grows into the tens of thousands.
     jobs = [job for job in jobs if job_passes(job, filters)]
     return jobs[skip : skip + min(limit, 1000)]
+
+
+class BoardIn(BaseModel):
+    kind: Literal["greenhouse", "lever", "ashby"]
+    slug: str = Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")
+    company: str = Field(min_length=1, max_length=200)
+
+
+@router.get("/boards", dependencies=[Depends(require_admin)])
+def list_boards(db: Session = Depends(get_db)):
+    """Admin only: the company job boards the feeds run fetches."""
+    return [
+        {"id": b.id, "kind": b.kind, "slug": b.slug, "company": b.company}
+        for b in db.query(models.CompanyBoard).order_by(models.CompanyBoard.id)
+    ]
+
+
+@router.post("/boards", status_code=201, dependencies=[Depends(require_admin)])
+def add_board(board: BoardIn, db: Session = Depends(get_db)):
+    """Admin only. Add a company only if its own job board is public (it embeds or links to it)."""
+    if db.query(models.CompanyBoard).filter_by(kind=board.kind, slug=board.slug).first():
+        raise HTTPException(status_code=409, detail="That board is already listed")
+    row = models.CompanyBoard(**board.model_dump())
+    db.add(row)
+    db.commit()
+    return {"id": row.id, **board.model_dump()}
+
+
+@router.delete("/boards/{board_id}", dependencies=[Depends(require_admin)])
+def delete_board(board_id: int, db: Session = Depends(get_db)):
+    row = db.get(models.CompanyBoard, board_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Board not found")
+    db.delete(row)
+    db.commit()
+    return {"deleted": board_id}
 
 
 @router.get("/count")

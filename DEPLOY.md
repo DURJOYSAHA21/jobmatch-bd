@@ -224,3 +224,7 @@ Website (Cloudflare Pages): `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_SOURC
 
 Admin-only API calls send the `X-Admin-Key` header, e.g. a manual fetch:
 `curl -X POST https://jobmatch-bd.duckdns.org/jobs/fetch -H "X-Admin-Key: $ADMIN_KEY"`.
+
+Add a company's job board (only companies that publish a Greenhouse, Lever or Ashby board; the slug is the part of the
+board's URL after the host, e.g. `jobs.lever.co/<slug>`):
+`curl -X POST $API_URL/jobs/boards -H "X-Admin-Key: $ADMIN_KEY" -H "Content-Type: application/json" -d '{"kind":"lever","slug":"<slug>","company":"<Name>"}'`.

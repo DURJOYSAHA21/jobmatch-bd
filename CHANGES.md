@@ -697,3 +697,34 @@ page wasn't read and free-plan limits weren't shown publicly. Read both in the G
 ### Learned
 
 - Letting the model return only wording, and copying facts in code, removes a whole class of fabrication checks.
+
+## Step 16: More licensed job sources (2026-12-06)
+
+### Why
+
+JSearch's free quota was the only live source. The design doc (§6.1) lists sources whose terms allow showing their
+jobs on our site; their terms were re-read on 2026-12-06 (Himalayas terms §113, Remote OK's API `legal` entry and
+/legal page, the Greenhouse, Lever and Ashby job-board API docs).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/fetchers/feeds.py` | Himalayas (cursor, 10 pages), Remote OK, Greenhouse/Lever/Ashby boards; honest User-Agent, 3 tries with backoff; only jobs open to Bangladesh and tech jobs (2+ skills) |
+| `backend/app/fetchers/manager.py` | Sources `himalayas`, `remoteok`, `boards`, and `feeds` (all three in one run); per-source stats; saves `apply_url` and `source_attribution_url` |
+| `backend/app/worker.py` | `feeds` every 24 hours: one alert email a day at most for them |
+| `backend/app/models.py`, migration 0006 | `Job.apply_url`, `Job.source_attribution_url`; `company_boards` table |
+| `backend/app/routers/jobs.py` | Admin `GET/POST/DELETE /jobs/boards` (slug checked against `[A-Za-z0-9_-]`) |
+| `backend/app/schemas.py` | `JobOut` sends `source`, `apply_url`, `source_attribution_url` |
+| `frontend/src/jobmeta.js`, `JobCard.jsx`, `BrowseJobs.jsx`, `Applications.jsx` | Apply uses `apply_url`; a "via Himalayas / Remote OK / <company> careers" link, followed and with the referrer |
+| README, DEPLOY, CONTEXT, AGENTS | Sources, the boards API, the terms rules |
+
+### Tested
+
+- `python -m pytest` and `npm test` pass; `npm run build` works. Fetchers are tested with an `httpx.MockTransport`:
+  location and tech filters, the legal entry, unlisted Ashby jobs, a failing board, the stored links, admin-only boards.
+- Not run against the real APIs. Himalayas' cursor parameter name (`cursor`) is from its docs and wasn't tried live.
+
+### Learned
+
+- Running the three feeds as one scheduled job keeps alert emails to one a day without changing the alert code.

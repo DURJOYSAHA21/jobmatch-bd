@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { sourceName } from "../jobmeta";
+import { attribution, sourceName } from "../jobmeta";
 import { CompanyAvatar, JobFacts, ScoreRing, scoreTone } from "./JobBits";
 
 const BREAKDOWN_LABELS = {
@@ -19,7 +19,9 @@ export const APPLIED_STAGES = { applied: "Applied", interview: "Interview", offe
 export default function JobCard({ match, onShortlist, shortlistStatus, onTailor = null, flat = false }) {
   const [expanded, setExpanded] = useState(false);
   const { job, overall_score, breakdown, matched_skills, missing_skills, explanation } = match;
-  const site = sourceName(job.source_url);
+  const applyUrl = job.apply_url || job.source_url;
+  const site = sourceName(applyUrl);
+  const via = attribution(job);
 
   return (
     <div
@@ -84,14 +86,20 @@ export default function JobCard({ match, onShortlist, shortlistStatus, onTailor 
 
       {/* Actions */}
       <div className="flex flex-wrap items-center gap-2 pt-1">
-        {job.source_url && (
+        {applyUrl && (
           <a
-            href={job.source_url}
+            href={applyUrl}
             target="_blank"
             rel="noreferrer"
             className="text-xs font-semibold px-3.5 py-1.5 rounded-card bg-amber text-base hover:bg-amber-dim transition-colors"
           >
             Apply{site ? ` on ${site}` : ""} ↗
+          </a>
+        )}
+        {via && (
+          // A followed link that sends the referrer: Remote OK's terms ask for both.
+          <a href={via.url} target="_blank" rel="noopener" className="text-xs text-muted underline underline-offset-4 hover:text-ink">
+            via {via.name}
           </a>
         )}
         {APPLIED_STAGES[shortlistStatus] ? (

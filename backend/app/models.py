@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -16,8 +16,12 @@ class Job(Base):
     description: Mapped[str] = mapped_column(Text)
     location: Mapped[str] = mapped_column(String(200), default="")
     source_url: Mapped[str] = mapped_column(String(500), default="")
-    # Where the job came from: "jsearch", "seed", or "legacy" for a job left
-    # over from the removed scrapers (see app/compliance.py).
+    # Where the Apply button goes ("" = source_url). Himalayas requires its applicationLink unchanged.
+    apply_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The page the "via <source>" link points to, as each source's terms require.
+    source_attribution_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Where the job came from: "jsearch", "himalayas", "remoteok", "greenhouse:<slug>", "lever:<slug>",
+    # "ashby:<slug>", "seed", or "legacy" for a job left over from the removed scrapers (app/compliance.py).
     source: Mapped[str] = mapped_column(String(40), default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     # Last day to apply, when the source says (see app/deadlines.py).
@@ -263,3 +267,16 @@ class AIUsage(Base):
     profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
     kind: Mapped[str] = mapped_column(String(20))  # import | tailor
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class CompanyBoard(Base):
+    """A company's public job board to fetch (app/fetchers/feeds.py); managed by the admin."""
+
+    __tablename__ = "company_boards"
+    __table_args__ = (UniqueConstraint("kind", "slug"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # greenhouse | lever | ashby
+    slug: Mapped[str] = mapped_column(String(100))
+    company: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

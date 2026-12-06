@@ -8,6 +8,7 @@ restart (deploy, crash) never fetches early and spends the RapidAPI quota.
 
 Schedule:
   jsearch      every JSEARCH_EVERY_HOURS (skipped without RAPIDAPI_KEY)
+  feeds        every 24 hours: Himalayas, Remote OK and the company boards
   maintenance  every 24 hours: application reminders and job embeddings
 """
 import asyncio
@@ -43,6 +44,7 @@ def _schedule() -> dict:
     jobs = {}
     if RAPIDAPI_KEY:
         jobs["jsearch"] = (JSEARCH_EVERY_HOURS, lambda db: fetch_and_store(db, source="jsearch"))
+    jobs["feeds"] = (24, lambda db: fetch_and_store(db, source="feeds"))
     jobs["maintenance"] = (24, daily_maintenance)
     return jobs
 

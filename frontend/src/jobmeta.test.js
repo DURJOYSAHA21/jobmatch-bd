@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { companyInitial, postedAgo, sourceName } from "./jobmeta.js";
+import { attribution, companyInitial, postedAgo, sourceName } from "./jobmeta.js";
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 
@@ -42,4 +42,16 @@ test("company initial for the logo tile", () => {
   assert.equal(companyInitial("  (3D) Labs"), "3");
   assert.equal(companyInitial(""), "?");
   assert.equal(companyInitial(null), "?");
+});
+
+test("attribution names each licensed source with its required link", () => {
+  assert.deepEqual(attribution({ source: "himalayas", source_attribution_url: "https://himalayas.app/j/1" }),
+    { name: "Himalayas", url: "https://himalayas.app/j/1" });
+  assert.deepEqual(attribution({ source: "remoteok", source_attribution_url: "https://remoteOK.com/remote-jobs/1" }),
+    { name: "Remote OK", url: "https://remoteOK.com/remote-jobs/1" });
+  assert.deepEqual(attribution({ source: "lever:acme", company: "Acme", source_attribution_url: "https://jobs.lever.co/acme/1" }),
+    { name: "Acme careers", url: "https://jobs.lever.co/acme/1" });
+  // Without a link there is nothing to show; Himalayas still gets its home page.
+  assert.deepEqual(attribution({ source: "himalayas", source_attribution_url: "" }), { name: "Himalayas", url: "https://himalayas.app" });
+  assert.equal(attribution({ source: "jsearch", source_attribution_url: "" }), null);
 });

@@ -48,11 +48,12 @@ backend/app/
   llm.py             OpenAI-compatible client (Groq); off without LLM_API_KEY
   google_auth.py     verify a Google ID token (google-auth)
   deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
-  models.py          Job, Profile, Shortlist, LoginToken, CVFile, EmailToken, LoginAttempt, SentEmail, FetchRun
+  models.py          Job, Profile, Shortlist, LoginToken, CVFile, EmailToken, LoginAttempt, SentEmail, FetchRun,
+                     CVDocument, AIUsage, CompanyBoard
   schemas.py         Pydantic request/response models
   routers/           account (email/password), auth (Google sign-in), profile, cv, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
-  fetchers/          jsearch, manager (dedupe + insert + alerts, daily_maintenance)
+  fetchers/          jsearch, feeds (Himalayas, Remote OK, company boards), manager (dedupe + insert + alerts)
   worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
                      (on Render, GitHub Actions calls POST /jobs/run-scheduled instead)
   migrate.py         start-up migrations; stamps the pre-Alembic Neon database as 0001
@@ -150,6 +151,8 @@ frontend/src/
   the `worker` waits for it to be healthy.
 - **CORS** errors appear in the browser as a bare "Failed to fetch". Check
   `CORS_ORIGINS` (startup logs print the parsed list).
-- **Job sources:** only official APIs whose terms allow this use (design doc §6).
+- **Job sources:** only official APIs whose terms allow this use (design doc §6). Each feed's terms are summarised
+  at the top of `fetchers/feeds.py`; job cards must keep the "via <source>" link (`attribution()` in `jobmeta.js`).
+  Never add schema.org `JobPosting` markup or any feed that passes jobs on.
   Never add a scraper or a browser-like User-Agent; use `config.USER_AGENT`.
 - **Windows:** `cp` in the README is for bash/PowerShell; in cmd use `copy`.

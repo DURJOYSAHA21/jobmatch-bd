@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { todayInDhaka } from "../deadline";
 import { applicationHint } from "../filters";
-import { sourceName } from "../jobmeta";
+import { attribution, sourceName } from "../jobmeta";
 import DeadlineBadge from "./DeadlineBadge";
 import { CompanyAvatar } from "./JobBits";
 
@@ -139,7 +139,9 @@ function ApplicationCard({ entry, hint, onSave }) {
   const [notes, setNotes] = useState(entry.notes);
   const [nextStep, setNextStep] = useState(entry.next_step);
   const [open, setOpen] = useState(Boolean(entry.notes || entry.next_step || entry.next_step_date));
-  const site = sourceName(job.source_url);
+  const applyUrl = job.apply_url || job.source_url;
+  const site = sourceName(applyUrl);
+  const via = attribution(job);
 
   return (
     <div className="bg-surface border border-line rounded-[14px] p-4 flex flex-col gap-3 shadow-sm shadow-ink/5">
@@ -215,9 +217,9 @@ function ApplicationCard({ entry, hint, onSave }) {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        {job.source_url && (
+        {applyUrl && (
           <a
-            href={job.source_url}
+            href={applyUrl}
             target="_blank"
             rel="noreferrer"
             className={`text-xs font-medium px-3 py-1.5 rounded-card transition-colors ${
@@ -227,6 +229,11 @@ function ApplicationCard({ entry, hint, onSave }) {
             }`}
           >
             {entry.applied_at ? "View posting" : `Apply${site ? ` on ${site}` : ""}`} ↗
+          </a>
+        )}
+        {via && (
+          <a href={via.url} target="_blank" rel="noopener" className="text-xs text-muted underline underline-offset-4 hover:text-ink">
+            via {via.name}
           </a>
         )}
         {stage.key === "shortlisted" && (

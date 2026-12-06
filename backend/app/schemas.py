@@ -125,6 +125,9 @@ class JobOut(BaseModel):
     description: str
     location: str
     source_url: str
+    source: str = ""
+    apply_url: str = ""
+    source_attribution_url: str = ""
     created_at: datetime
     deadline: date | None = None
     # Best guesses from the text (app/job_facts.py); None = the posting doesn't say.

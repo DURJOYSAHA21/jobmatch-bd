@@ -59,7 +59,8 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 ```
 
 **Data model** (`backend/app/models.py`):
-- `Job`: title, company, description, location, source_url, source (`jsearch` | `seed` | `legacy`), created_at,
+- `Job`: title, company, description, location, source_url, apply_url, source_attribution_url, source (`jsearch` |
+  `himalayas` | `remoteok` | `greenhouse:<slug>` | `lever:<slug>` | `ashby:<slug>` | `seed` | `legacy`), created_at,
   deadline (nullable), last_seen_at (last fetch that still listed it)
 - `Profile`: name, email (alerts opt-in), education, skills (comma text),
   interests, experience, location, access_token_hash, google_sub,
@@ -75,6 +76,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
 - `FetchRun`: source, started_at, finished_at, result, error (the worker's schedule and log)
+- `CompanyBoard`: kind (`greenhouse` | `lever` | `ashby`), slug, company: company boards the feeds run fetches
 
 ## Key decisions and why
 
@@ -112,15 +114,16 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 - **Hosting:** Render (API, free) + Neon (Postgres) + Brevo (email) + Cloudflare Pages, because Oracle had no free
   A1 capacity in Mumbai (2026-12-06). The Oracle VM setup stays ready for when capacity frees up (DEPLOY.md).
   The old live site was <https://jobmatch-bd.vercel.app>.
-- **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 330 pytest tests plus 31 frontend tests, run by GitHub Actions with a frontend build.
+- **Jobs:** JSearch, Himalayas, Remote OK and admin-listed Greenhouse/Lever/Ashby boards, plus the 16 samples.
+  The LinkedIn and BDjobs scrapers are gone.
+- **Tests:** 339 pytest tests plus 32 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
   Profiles from before accounts still open with their browser token and show a banner.
 - **License:** AGPL-3.0.
 
 ## Known limitations
 
-- **Few sources:** only JSearch's free quota (about 200 requests a month) is live.
+- **Few Bangladesh-based jobs:** the licensed feeds are mostly remote jobs; JSearch's free quota is about 200 requests a month.
 - **Performance:** embeddings are recomputed for every match request (cached
   in memory only). That's fine for ~100 jobs; precompute and store them for
   thousands.

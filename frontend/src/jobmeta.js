@@ -41,3 +41,18 @@ export function companyInitial(company) {
   const match = (company || "").match(/[\p{L}\p{N}]/u);
   return match ? match[0].toUpperCase() : "?";
 }
+
+// "via <source>" links, as each source's terms require (backend/app/fetchers/feeds.py).
+const NAMED_SOURCES = {
+  himalayas: ["Himalayas", "https://himalayas.app"],
+  remoteok: ["Remote OK", "https://remoteok.com"],
+};
+
+export function attribution(job) {
+  const named = NAMED_SOURCES[job.source];
+  if (named) return { name: named[0], url: job.source_attribution_url || named[1] };
+  if (/^(greenhouse|lever|ashby):/.test(job.source || "") && job.source_attribution_url) {
+    return { name: `${job.company} careers`, url: job.source_attribution_url };
+  }
+  return null;
+}

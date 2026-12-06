@@ -106,7 +106,7 @@ flowchart LR
     U[Browser<br/>React + Vite] -->|REST| A[FastAPI]
     A --> N[NLP core<br/>skill extraction,<br/>embeddings, scoring]
     A --> D[(PostgreSQL / SQLite)]
-    W[Worker<br/>JSearch every 3 days,<br/>daily reminders + embeddings] --> D
+    W[Worker<br/>JSearch every 3 days, feeds daily,<br/>daily reminders + embeddings] --> D
     A --> E[Email alerts<br/>SMTP]
 ```
 
@@ -199,7 +199,9 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs (open ones only; `?include_closed=true` for all). Filters: `q`, `location`, `work_mode`, `job_type`, `max_years`, `posted_within_days` |
 | `GET` | `/insights` | anyone | Top skills, cities, work modes, job types and experience across open jobs |
 | `POST` | `/jobs/seed` | anyone | Load the sample jobs (only into an empty table) |
-| `POST` | `/jobs/fetch?source=` | admin | Fetch new jobs now from `jsearch` (or all sources) |
+| `POST` | `/jobs/fetch?source=` | admin | Fetch new jobs now: `jsearch`, `himalayas`, `remoteok`, `boards`, `feeds` (the last three), or all |
+| `GET`/`POST`/`DELETE` | `/jobs/boards` | admin | Company job boards to fetch: `{"kind": "greenhouse"\|"lever"\|"ashby", "slug", "company"}` |
+| `POST` | `/cv/{id}/tailor` | owner | Tailor the base CV to `{job_id}`, `{text}` or `{url}` |
 | `DELETE` | `/jobs/clear` | admin | Remove all jobs |
 | `GET` | `/match/debug/self-check` | admin | Model and database diagnostics |
 
@@ -212,6 +214,12 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 |---|---|---|
 | Sample jobs | `backend/app/seed_data/jobs_seed.csv` | 16 hand-written postings for development and demos |
 | JSearch (RapidAPI) | official API, needs `RAPIDAPI_KEY` | aggregates Google Jobs, LinkedIn, Indeed; free plan is 200 requests a month |
+| Himalayas | public API, daily | remote jobs open worldwide or to Bangladesh; "via Himalayas" link, Apply uses its `applicationLink` |
+| Remote OK | public API, daily | worldwide remote jobs; followed "via Remote OK" link to the job's page |
+| Company boards | Greenhouse, Lever, Ashby public APIs, daily | companies the admin adds (`POST /jobs/boards`); remote or Bangladesh jobs only |
+
+Only tech jobs (2+ known skills) are kept from the feeds. Jobs are never passed on to other sites and carry no
+`JobPosting` markup (Himalayas' terms).
 
 New jobs are de-duplicated by title + company before they're saved.
 
@@ -240,7 +248,7 @@ Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short, at zero cost:
   email/password sign-in.
 - **Jobs without a deadline are guessed closed** after `JOB_MAX_AGE_DAYS`
   without being seen in a fetch.
-- **Fewer Bangladesh jobs** since the scrapers were removed: JSearch's free quota is the only live source for now.
+- **Fewer Bangladesh-based jobs** since the scrapers were removed: most new jobs are remote jobs open to Bangladesh.
 - **Alert emails aren't verified,** so double opt-in is needed before relying on alerts.
 - **Embeddings are computed on every match request.** That's fine for ~100
   jobs. For thousands, job embeddings should be computed once when the job is

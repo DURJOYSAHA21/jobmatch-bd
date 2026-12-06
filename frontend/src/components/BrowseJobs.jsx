@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api";
 import { activeCount, savedFilters } from "../filters";
-import { sourceName } from "../jobmeta";
+import { attribution, sourceName } from "../jobmeta";
 import FilterBar from "./FilterBar";
 import { CompanyAvatar, JobFacts } from "./JobBits";
 import { APPLIED_STAGES } from "./JobCard";
@@ -146,20 +146,28 @@ export default function BrowseJobs({ profile, onTailor }) {
 
 // Facts, a short description and the actions; shared by the card and the list row.
 function JobDetails({ job, status, onShortlist, onApplied, onTailor }) {
-  const site = sourceName(job.source_url);
+  const applyUrl = job.apply_url || job.source_url;
+  const site = sourceName(applyUrl);
+  const via = attribution(job);
   return (
     <div className="flex flex-col gap-3">
       <JobFacts job={job} />
       {job.description && <p className="text-xs text-muted leading-relaxed line-clamp-2">{job.description}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {job.source_url && (
+        {applyUrl && (
           <a
-            href={job.source_url}
+            href={applyUrl}
             target="_blank"
             rel="noreferrer"
             className="text-xs font-semibold px-3.5 py-1.5 rounded-card bg-amber text-base hover:bg-amber-dim transition-colors"
           >
             Apply{site ? ` on ${site}` : ""} ↗
+          </a>
+        )}
+        {via && (
+          // A followed link that sends the referrer: Remote OK's terms ask for both.
+          <a href={via.url} target="_blank" rel="noopener" className="text-xs text-muted underline underline-offset-4 hover:text-ink">
+            via {via.name}
           </a>
         )}
         {APPLIED_STAGES[status] ? (
