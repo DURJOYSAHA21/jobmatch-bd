@@ -2,14 +2,11 @@
 Orchestrates job fetching from all configured sources and inserts
 new, unique jobs into the database.
 
-Sources:
-  - linkedin : Scrapes LinkedIn public job listings (no API key needed)
+Sources (only ones whose terms allow this use, see the design doc §6):
   - jsearch  : JSearch API via RapidAPI (needs RAPIDAPI_KEY)
-  - bdjobs   : BDjobs.com scraper (best-effort HTML parsing)
 
 Usage from the API:
     POST /jobs/fetch              — fetches from all sources
-    POST /jobs/fetch?source=linkedin  — LinkedIn only
     POST /jobs/fetch?source=jsearch   — JSearch only
 """
 
@@ -19,18 +16,12 @@ import numpy as np
 from sqlalchemy.orm import Session, load_only
 
 from app import models
-from app.config import MAX_LINKEDIN_DETAILS
 from app.deadlines import is_expired, open_jobs_filter, utcnow
-from app.fetchers.linkedin import (
-    CARD_ONLY_MARKER,
-    fetch_linkedin_details,
-    fetch_linkedin_jobs,
-    linkedin_job_id,
-)
+from app.fetchers.jsearch import fetch_jsearch_jobs
 from app.notifications.alerts import notify_profiles_of_new_jobs
 from app.notifications.reminders import send_application_reminders
 
-VALID_SOURCES = {"linkedin", "jsearch", "bdjobs"}
+VALID_SOURCES = {"jsearch"}
 
 
 async def fetch_and_store(
@@ -46,37 +37,15 @@ async def fetch_and_store(
     results: dict[str, dict] = {}
     raw_jobs: list[dict] = []
 
-    # ── LinkedIn (primary — no API key needed) ──
-    if source in (None, "linkedin"):
-        try:
-            linkedin_jobs = await fetch_linkedin_jobs()
-            results["linkedin"] = {"fetched": len(linkedin_jobs), "new": 0, "skipped": 0}
-            raw_jobs.extend(linkedin_jobs)
-        except Exception as e:
-            print(f"[manager] LinkedIn error: {e}")
-            results["linkedin"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
-
     # ── JSearch API (needs RAPIDAPI_KEY) ──
     if source in (None, "jsearch"):
         try:
-            from app.fetchers.jsearch import fetch_jsearch_jobs
             jsearch_jobs = await fetch_jsearch_jobs()
             results["jsearch"] = {"fetched": len(jsearch_jobs), "new": 0, "skipped": 0}
             raw_jobs.extend(jsearch_jobs)
         except Exception as e:
             print(f"[manager] JSearch error: {e}")
             results["jsearch"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
-
-    # ── BDjobs scraper ──
-    if source == "bdjobs":
-        try:
-            from app.fetchers.bdjobs import fetch_bdjobs
-            bdjobs_jobs = await fetch_bdjobs()
-            results["bdjobs"] = {"fetched": len(bdjobs_jobs), "new": 0, "skipped": 0}
-            raw_jobs.extend(bdjobs_jobs)
-        except Exception as e:
-            print(f"[manager] BDjobs error: {e}")
-            results["bdjobs"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
 
     if not raw_jobs:
         return {
@@ -91,8 +60,6 @@ async def fetch_and_store(
     columns = (models.Job.title, models.Job.company, models.Job.deadline, models.Job.last_seen_at)
     for db_job in db.query(models.Job).options(load_only(*columns)).all():
         existing[_dedup_key(db_job.title, db_job.company)] = db_job
-
-    await _add_linkedin_details(db, raw_jobs, existing)
 
     # ── Insert new jobs ──
     now = utcnow()
@@ -213,45 +180,6 @@ def _send_reminders(db: Session) -> dict:
     except Exception as e:
         print(f"[manager] Reminder error: {e}")
         return {"reminder_emails": 0}
-
-
-async def _add_linkedin_details(db: Session, raw_jobs: list[dict], existing: dict) -> None:
-    """
-    Swap LinkedIn's card-only text for the job page's full description: for
-    new jobs first, then (with what's left of the budget) for older jobs that
-    still only have card text. Jobs whose page fails keep the card text.
-    """
-    new_jobs = [
-        job
-        for job in raw_jobs
-        if job.get("source") == "linkedin"
-        and _dedup_key(job["title"], job["company"]) not in existing
-        and linkedin_job_id(job.get("source_url"))
-    ]
-    budget = MAX_LINKEDIN_DETAILS - len(new_jobs)
-    stale = (
-        db.query(models.Job)
-        .filter(models.Job.source_url.like("%linkedin.com/jobs/view/%"))
-        .filter(models.Job.description.like(f"%{CARD_ONLY_MARKER}%"))
-        .order_by(models.Job.created_at.desc())
-        .limit(max(budget, 0))
-        .all()
-    )
-    urls = [job["source_url"] for job in new_jobs] + [job.source_url for job in stale]
-    if not urls:
-        return
-    # The page fetches can take minutes. Holding the database connection open
-    # (idle in a transaction) that long lets Neon drop it, and the commit after
-    # fails with HTTP 500. close() frees it but keeps the loaded objects;
-    # add_all() re-attaches them so their changes are still saved.
-    db.close()
-    details = await fetch_linkedin_details(urls, max_fetches=MAX_LINKEDIN_DETAILS)
-    db.add_all([*existing.values(), *stale])
-    for job in new_jobs:
-        job["description"] = details.get(job["source_url"], job["description"])
-    for job in stale:
-        if job.source_url in details:
-            job.description = details[job.source_url]
 
 
 def _dedup_key(title: str, company: str) -> str:

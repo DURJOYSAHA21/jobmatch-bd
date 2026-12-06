@@ -11,7 +11,7 @@ from app import models, schemas
 from app.config import FETCH_COOLDOWN_MINUTES
 from app.database import get_db
 from app.deadlines import is_expired, open_jobs_filter, parse_date
-from app.fetchers.manager import fetch_and_store
+from app.fetchers.manager import VALID_SOURCES, fetch_and_store
 from app.job_filters import JobFilters, filter_params, job_passes
 from app.security import is_admin, require_admin
 
@@ -116,7 +116,7 @@ def seed_jobs(db: Session = Depends(get_db)):
 async def fetch_jobs(
     source: str | None = Query(
         None,
-        description="Which source to fetch from: 'jsearch', 'bdjobs', or omit for all.",
+        description="Which source to fetch from: 'jsearch', or omit for all.",
     ),
     db: Session = Depends(get_db),
     x_admin_key: str = Header(default=""),
@@ -130,17 +130,12 @@ async def fetch_jobs(
     Sources:
     - **jsearch** — JSearch API (RapidAPI) aggregating Google Jobs,
       LinkedIn, Indeed. Requires RAPIDAPI_KEY env var.
-    - **bdjobs** — Scrapes BDjobs.com (best-effort, may need updating
-      if they change their HTML layout).
     - **omit** — Fetch from all sources.
 
     Deduplicates against existing jobs in the database by title + company.
     """
-    if source and source not in ("linkedin", "jsearch", "bdjobs"):
-        raise HTTPException(
-            status_code=400,
-            detail="source must be 'linkedin', 'jsearch', 'bdjobs', or omitted for all.",
-        )
+    if source and source not in VALID_SOURCES:
+        raise HTTPException(status_code=400, detail="source must be 'jsearch' or omitted.")
 
     global _last_fetch_at
     if not is_admin(x_admin_key):

@@ -10,7 +10,7 @@ Sign up: https://rapidapi.com/letscrape-6bRBa3QguO5/api/jsearch
 
 import httpx
 
-from app.config import RAPIDAPI_KEY
+from app.config import RAPIDAPI_KEY, USER_AGENT
 from app.deadlines import date_from_timestamp, parse_date
 
 JSEARCH_HOST = "jsearch.p.rapidapi.com"
@@ -51,6 +51,7 @@ async def fetch_jsearch_jobs(
     headers = {
         "X-RapidAPI-Key": RAPIDAPI_KEY,
         "X-RapidAPI-Host": JSEARCH_HOST,
+        "User-Agent": USER_AGENT,
     }
 
     all_jobs: list[dict] = []

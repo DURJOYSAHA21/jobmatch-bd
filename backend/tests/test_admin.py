@@ -7,7 +7,7 @@ from conftest import ADMIN_HEADERS
 
 @pytest.fixture(autouse=True)
 def no_real_fetching(monkeypatch):
-    """Never call LinkedIn/RapidAPI from tests; count fetches instead."""
+    """Never call RapidAPI from tests; count fetches instead."""
     calls = []
 
     async def fake_fetch_and_store(db, source=None):

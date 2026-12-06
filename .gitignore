@@ -35,3 +35,4 @@ Thumbs.db
 # Deploy / logs
 *.log
 .vercel/
+.superpowers/
