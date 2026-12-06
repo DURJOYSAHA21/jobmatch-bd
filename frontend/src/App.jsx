@@ -5,6 +5,7 @@ import { readAuthLink } from "./authlinks";
 import AccountPanel, { DeleteAccount } from "./components/AccountPanel";
 import Applications from "./components/Applications";
 import BrowseJobs from "./components/BrowseJobs";
+import CVEditor from "./components/CVEditor";
 import { googleSignOut } from "./components/GoogleSignInButton";
 import Insights from "./components/Insights";
 import JobFeed from "./components/JobFeed";
@@ -193,6 +194,7 @@ export default function App() {
   const TABS = [
     { key: "feed", label: "Matches", short: "Matches", icon: "🎯" },
     { key: "all", label: "All Jobs", short: "All", icon: "📋" },
+    { key: "cv", label: "My CV", short: "CV", icon: "📄" },
     { key: "applications", label: "Applications", short: "Applied", icon: "📌" },
     { key: "insights", label: "Insights", short: "Insights", icon: "📊" },
   ];
@@ -425,9 +427,14 @@ export default function App() {
         )}
 
         {/* Main feed area */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-4xl mx-auto w-full page-enter">
+        <main
+          className={`flex-1 px-4 sm:px-6 lg:px-8 py-6 mx-auto w-full page-enter ${
+            tab === "cv" ? "max-w-7xl" : "max-w-4xl"
+          }`}
+        >
           {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} />}
           {tab === "all" && <BrowseJobs profile={profile} />}
+          {tab === "cv" && <CVEditor profile={profile} onProfileChange={setProfile} />}
           {tab === "applications" && <Applications profileId={profile.id} />}
           {tab === "insights" && <Insights profile={profile} />}
         </main>

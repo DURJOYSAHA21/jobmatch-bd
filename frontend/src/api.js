@@ -80,6 +80,24 @@ export const api = {
       request("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) }),
     ),
 
+  // Structured CVs (backend/app/routers/cv.py).
+  listCVs: (profileId) => request(`/cv/${profileId}/documents`),
+  getCV: (profileId, docId) => request(`/cv/${profileId}/documents/${docId}`),
+  createCV: (profileId, body) =>
+    request(`/cv/${profileId}/documents`, { method: "POST", body: JSON.stringify(body) }),
+  updateCV: (profileId, docId, body) =>
+    request(`/cv/${profileId}/documents/${docId}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteCVDocument: (profileId, docId) =>
+    request(`/cv/${profileId}/documents/${docId}`, { method: "DELETE" }),
+  blankCV: (profileId) => request(`/cv/${profileId}/blank`, { method: "POST" }),
+  // A draft to review, not saved: { data, ai_used, reason }.
+  importCV: (profileId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request(`/cv/${profileId}/import`, { method: "POST", body: form });
+  },
+  giveAIConsent: (profileId) => request(`/cv/${profileId}/ai-consent`, { method: "POST" }),
+
   deleteAccount: (id) =>
     request(`/profile/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
 
