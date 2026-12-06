@@ -96,6 +96,8 @@ class Profile(Base):
     )
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When the user agreed that AI features send their CV to the LLM provider.
+    ai_consent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     shortlist_entries: Mapped[list["Shortlist"]] = relationship(
@@ -110,6 +112,10 @@ class Profile(Base):
     email_tokens: Mapped[list["EmailToken"]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
     )
+    cv_documents: Mapped[list["CVDocument"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
+    ai_usage: Mapped[list["AIUsage"]] = relationship(cascade="all, delete-orphan")
 
     @property
     def is_anonymous(self) -> bool:
@@ -222,3 +228,37 @@ class SentEmail(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     kind: Mapped[str] = mapped_column(String(20))  # account | digest
     sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class CVDocument(Base):
+    """
+    A structured CV (app/cvdoc.py). One "base" per profile, whose text also
+    fills the profile's fields; up to 20 "tailored" copies for single jobs.
+    """
+
+    __tablename__ = "cv_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="My CV")
+    kind: Mapped[str] = mapped_column(String(20), default="base")  # base | tailored
+    template: Mapped[str] = mapped_column(String(20), default="classic")  # classic | modern
+    data: Mapped[str] = mapped_column(Text)  # CVData as JSON
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"), nullable=True)
+    # The job text a tailored CV was made for, kept even if the job goes away.
+    job_snapshot: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    profile: Mapped["Profile"] = relationship(back_populates="cv_documents")
+
+
+class AIUsage(Base):
+    """One successful AI call (import or tailor), for the daily quotas."""
+
+    __tablename__ = "ai_usage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # import | tailor
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
