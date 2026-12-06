@@ -22,6 +22,7 @@ on the newest Python versions (checked on 3.14).
 |---|---|
 | Install (full, with the embedding model) | `pip install -r requirements.txt` |
 | Install (tests only, no embedding model) | `pip install -r requirements-dev.txt` |
+| Create/upgrade the database | `alembic upgrade head` |
 | Run the API | `uvicorn app.main:app --reload` → <http://localhost:8000/docs> |
 | Load sample jobs | `curl -X POST http://localhost:8000/jobs/seed` |
 | **Run tests** | `python -m pytest` |
@@ -34,7 +35,8 @@ CI (`.github/workflows/ci.yml`) runs `pytest` and `npm run build` on every push.
 
 ```
 backend/app/
-  main.py            app, CORS, startup: _ensure_schema() + model preload thread
+  main.py            app, CORS, startup: scraped-job purge + model preload thread
+  compliance.py      purge_scraped_jobs(): removes jobs from the old scrapers
   config.py          every env var (read once at import)
   security.py        require_admin, require_profile_owner, profile + login tokens
   google_auth.py     verify a Google ID token (google-auth)
@@ -46,6 +48,7 @@ backend/app/
   fetchers/          linkedin, jsearch, bdjobs, manager (dedupe + insert + alerts)
   notifications/     email digests for new matching jobs
   seed_data/         16 hand-written sample jobs
+backend/alembic/     schema migrations (alembic upgrade head)
 backend/tests/       pytest; conftest.py fakes the embedding model
 backend/scripts/     manual network checks (not tests; they call real APIs)
 frontend/src/
@@ -86,10 +89,11 @@ frontend/src/
 - **Never import `fastembed` at module level.** The
   import takes several seconds, and Render needs the port open before that.
   `embeddings._get_model()` imports lazily; keep it that way.
-- **Adding a database column:** there is no Alembic. Add the column to
-  `models.py` **and** an `ALTER TABLE … ADD COLUMN` in `_ensure_schema()` in
-  `main.py`, otherwise the live Postgres database never gets it. Give old
-  rows a safe default.
+- **Changing the schema:** change `models.py`, then from `backend/` run
+  `alembic revision --autogenerate -m "<what>"`, read the generated file
+  (give new columns on existing tables a `server_default`), and commit it.
+  Production runs `alembic upgrade head` before the server starts;
+  `tests/test_migrations.py` checks the migrations match the models.
 - In `routers/match.py`, `/debug/self-check` must stay **above**
   `/{profile_id}`, because routes match in order.
 - Scoring weights live in `nlp/matcher.py` `WEIGHTS` and must add up to 1
