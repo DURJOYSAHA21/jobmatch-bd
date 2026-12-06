@@ -17,4 +17,5 @@ numpy
 # Sign in with Google: verifies Google ID tokens (requests is its HTTP transport)
 google-auth==2.63.1
 requests==2.34.2
+alembic==1.14.0
 pytest==8.3.4
