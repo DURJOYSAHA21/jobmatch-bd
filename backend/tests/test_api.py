@@ -63,3 +63,12 @@ def test_cv_upload_rejects_non_pdf(client):
     p = make_profile(client)
     res = client.post(f"/profile/{p['id']}/cv", files={"file": ("cv.txt", b"hello", "text/plain")}, headers=auth(p))
     assert res.status_code == 400
+
+
+def test_health_says_whether_an_admin_key_is_set_but_never_the_key(client, monkeypatch):
+    from app import main
+
+    monkeypatch.setattr(main, "ADMIN_KEY", " secret-value ")
+    body = client.get("/").json()
+    assert body["admin_key"] == {"set": True, "length": 14, "spaces_around": True}
+    assert "secret-value" not in str(body)

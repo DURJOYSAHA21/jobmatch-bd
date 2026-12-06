@@ -4,7 +4,7 @@ import threading
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
+from app.config import ADMIN_KEY, CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
 from app.compliance import purge_scraped_jobs
 from app.database import SessionLocal
 from app.routers import account, auth, cv, insights, jobs, match, profile, shortlist, site
@@ -87,4 +87,6 @@ def health_check():
         "service": "jobmatch-bd-api",
         "cors_origins": CORS_ORIGINS,
         "cors_origin_regex": CORS_ORIGIN_REGEX,
+        # Never the key itself: enough to see a missing or mis-pasted ADMIN_KEY from outside.
+        "admin_key": {"set": bool(ADMIN_KEY), "length": len(ADMIN_KEY), "spaces_around": ADMIN_KEY != ADMIN_KEY.strip()},
     }
