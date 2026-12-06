@@ -79,6 +79,8 @@ frontend/src/
   Plain login tokens are returned only by `/auth/google`, `/auth/verify`, `/auth/login` and `/auth/reset-password`.
 - **Send email with `outbox.send_counted()`**, never `send_email` directly, so the daily cap holds.
 - **Account answers must not reveal whether an email has an account** (login, forgot, resend). Sign-up's 409 is the one exception.
+- **An unconfirmed sign-up is only a claim** (`accounts.release_unverified_claim`): never adopt it, never trust its password.
+  Confirming needs the emailed link and the sign-up password.
 - **Job lists shown to users filter with `open_jobs_filter()`** (from
   `app/deadlines.py`) so closed jobs never appear. The shortlist is the
   exception: it keeps closed jobs on purpose.

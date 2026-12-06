@@ -91,6 +91,11 @@ class TokenIn(BaseModel):
     token: str = Field(max_length=200)
 
 
+class VerifyIn(TokenIn):
+    # The password chosen at sign-up (see routers/account.py verify_email).
+    password: str = Field(max_length=128)
+
+
 class ResetPasswordIn(TokenIn):
     password: str = Password
 

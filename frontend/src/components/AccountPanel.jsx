@@ -14,19 +14,21 @@ const primaryClass =
 const linkClass = "text-xs text-muted hover:text-ink underline underline-offset-4";
 
 /**
- * Sign in, create an account, forgot password, or set a new password from a
- * reset link (mode "reset" with resetToken).
+ * Sign in, create an account, forgot password, set a new password from a
+ * reset link (resetToken), or confirm the email from a sign-up link
+ * (verifyToken: asks for the password chosen at sign-up).
  * linkProfileId: this browser's anonymous profile; creating an account keeps it.
  */
 export default function AccountPanel({
   initialMode = "signin",
   resetToken = null,
+  verifyToken = null,
   linkProfileId = null,
   onLoggedIn,
   onGoogleCredential,
   authError,
 }) {
-  const [mode, setMode] = useState(resetToken ? "reset" : initialMode);
+  const [mode, setMode] = useState(resetToken ? "reset" : verifyToken ? "verify" : initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,7 @@ export default function AccountPanel({
         setNotice(`If ${email.trim()} has an account, we sent it a link to choose a new password.`);
       });
     if (mode === "reset") run(async () => onLoggedIn(await api.resetPassword(resetToken, password)));
+    if (mode === "verify") run(async () => onLoggedIn(await api.verifyEmail(verifyToken, password)));
   };
 
   const resend = () =>
@@ -84,6 +87,7 @@ export default function AccountPanel({
     signup: "Create your account",
     forgot: "Forgot your password?",
     reset: "Choose a new password",
+    verify: "Confirm your email",
   }[mode];
 
   return (
@@ -104,7 +108,12 @@ export default function AccountPanel({
         </div>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">
-          {mode !== "reset" && (
+          {mode === "verify" && (
+            <p className="text-xs text-muted leading-relaxed">
+              Enter the password you chose when you signed up to finish creating your account.
+            </p>
+          )}
+          {mode !== "reset" && mode !== "verify" && (
             <input
               type="email"
               required
@@ -119,8 +128,10 @@ export default function AccountPanel({
             <input
               type="password"
               required
-              autoComplete={mode === "signin" ? "current-password" : "new-password"}
-              placeholder={mode === "signin" ? "Password" : `New password (at least ${MIN_PASSWORD} characters)`}
+              autoComplete={mode === "signin" || mode === "verify" ? "current-password" : "new-password"}
+              placeholder={
+                mode === "signin" || mode === "verify" ? "Password" : `New password (at least ${MIN_PASSWORD} characters)`
+              }
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className={inputClass}
@@ -130,12 +141,18 @@ export default function AccountPanel({
           <button type="submit" disabled={busy} className={primaryClass}>
             {busy
               ? "Please wait…"
-              : { signin: "Sign in", signup: "Create account", forgot: "Send reset link", reset: "Save password" }[mode]}
+              : {
+                  signin: "Sign in",
+                  signup: "Create account",
+                  forgot: "Send reset link",
+                  reset: "Save password",
+                  verify: "Confirm",
+                }[mode]}
           </button>
         </form>
       )}
 
-      {!notice && mode !== "reset" && (
+      {!notice && mode !== "reset" && mode !== "verify" && (
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {mode !== "signin" && (
             <button type="button" onClick={() => go("signin")} className={linkClass}>
@@ -155,7 +172,13 @@ export default function AccountPanel({
         </div>
       )}
 
-      {onGoogleCredential && mode !== "reset" && !notice && (
+      {mode === "verify" && !notice && (
+        <button type="button" onClick={() => go("signup")} className={linkClass + " self-start"}>
+          Forgot it, or didn't sign up? Create the account again
+        </button>
+      )}
+
+      {onGoogleCredential && mode !== "reset" && mode !== "verify" && !notice && (
         <div className="flex flex-col items-center gap-2 pt-3 border-t border-line">
           <p className="text-[11px] text-muted">or</p>
           <GoogleSignInButton onCredential={onGoogleCredential} />

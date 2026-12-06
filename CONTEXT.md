@@ -104,7 +104,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 - **Moving:** from Render + Neon + Vercel to one Oracle Cloud Always Free VM + Cloudflare Pages
   (DEPLOY.md). The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 236 pytest tests plus 21 frontend tests, run by GitHub Actions with a frontend build.
+- **Tests:** 244 pytest tests plus 21 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
   Profiles from before accounts still open with their browser token and show a banner.
 - **License:** AGPL-3.0.

@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 
 from app import models
+from app.passwords import verify_password
 from app.security import hash_token, new_profile_token
 
 TOKEN_LIFETIME = {"verify": timedelta(hours=24), "reset": timedelta(hours=1)}
@@ -43,10 +44,18 @@ def new_email_token(db: Session, profile: models.Profile, purpose: str) -> str:
     return token
 
 
-def consume_email_token(db: Session, token: str, purpose: str) -> models.Profile | None:
-    """The token's profile if it is valid for `purpose`; the token is deleted either way."""
+def consume_email_token(
+    db: Session, token: str, purpose: str, password: str | None = None
+) -> models.Profile | None:
+    """
+    The token's profile if it is valid for `purpose`, deleting the token.
+    With `password`, it must also match the profile's password; a wrong one
+    leaves the token unused.
+    """
     row = db.query(models.EmailToken).filter_by(token_hash=hash_token(token or "")).first()
     if row is None or row.purpose != purpose:
+        return None
+    if password is not None and not verify_password(password, row.profile.password_hash):
         return None
     profile = row.profile
     db.delete(row)
@@ -54,6 +63,41 @@ def consume_email_token(db: Session, token: str, purpose: str) -> models.Profile
         db.commit()
         return None
     return profile
+
+
+def release_unverified_claim(db: Session, email: str) -> None:
+    """
+    An unconfirmed sign-up only claims an address; anyone can make one. When
+    someone else proves the address (a new sign-up, Google), the claim goes:
+    its password, links and account email. A profile that existed before the
+    sign-up (anonymous) stays with its own browser; a new empty one is deleted.
+    """
+    profile = (
+        db.query(models.Profile)
+        .filter_by(account_email=email)
+        .filter(models.Profile.email_verified_at.is_(None))
+        .first()
+    )
+    if profile is None:
+        return
+    db.query(models.EmailToken).filter_by(profile_id=profile.id).delete()
+    if profile.access_token_hash:
+        profile.account_email = None
+        profile.password_hash = None
+    else:
+        db.delete(profile)
+    db.flush()
+
+
+def ip_blocked(db: Session, ip: str) -> bool:
+    """Account emails (sign-up, forgot, resend) share the per-IP limit with failed logins."""
+    since = datetime.utcnow() - LOGIN_WINDOW
+    return (
+        db.query(models.LoginAttempt)
+        .filter(models.LoginAttempt.created_at >= since, models.LoginAttempt.ip == ip)
+        .count()
+        >= MAX_FAILS_PER_IP
+    )
 
 
 def login_blocked(db: Session, email: str, ip: str) -> bool:

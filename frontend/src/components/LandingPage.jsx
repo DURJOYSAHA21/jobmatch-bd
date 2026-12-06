@@ -29,6 +29,7 @@ export default function LandingPage({
   onGoogleCredential,
   onLoggedIn,
   resetToken = null, // opened from a password-reset email
+  verifyToken = null, // opened from a sign-up confirmation email
   onSignOut,
   authError,
 }) {
@@ -285,6 +286,7 @@ export default function LandingPage({
             <div className="mb-8 animate-slide-up" style={{ animationDelay: "100ms" }}>
               <AccountPanel
                 resetToken={resetToken}
+                verifyToken={verifyToken}
                 onLoggedIn={onLoggedIn}
                 onGoogleCredential={onGoogleCredential}
                 authError={authError}

@@ -185,12 +185,23 @@ def test_google_with_a_verified_accounts_email_opens_that_account(client, inbox)
     assert login(client, email="gina@gmail.com").status_code == 200  # password still works
 
 
-def test_google_takes_over_an_unverified_signup_and_drops_its_password(client, inbox):
+def test_google_releases_an_unconfirmed_signup_of_its_email(client, inbox):
     # Someone signed up with Gina's address but could never confirm it.
     assert signup(client, email="gina@gmail.com").status_code == 201
     data = sign_in(client, email="gina@gmail.com").json()
-    assert data["account_email"] == "gina@gmail.com"
-    assert login(client, email="gina@gmail.com").status_code == 401  # their password is gone
+    assert data["account_email"] == "gina@gmail.com" and data["is_new"] is True
+    assert login(client, email="gina@gmail.com").status_code == 401  # their password opens nothing
+
+
+def test_google_never_adopts_a_squatted_anonymous_profile(seeded_client, inbox, db):
+    attacker = make_anonymous_profile(name="Attacker", skills="Rust")
+    signup(seeded_client, email="gina@gmail.com", profile_id=attacker["id"], headers=token(attacker))
+    victim = sign_in(seeded_client, email="gina@gmail.com").json()
+    assert victim["id"] != attacker["id"] and victim["skills"] == ""
+    # The attacker's browser token still opens only their own profile, not Gina's.
+    assert seeded_client.get(f"/profile/{victim['id']}", headers=token(attacker)).status_code == 403
+    db.expire_all()
+    assert db.get(models.Profile, attacker["id"]).account_email is None
 
 
 def test_new_google_profile_gets_the_account_email(client, inbox):

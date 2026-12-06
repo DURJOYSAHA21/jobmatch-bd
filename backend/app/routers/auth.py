@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.accounts import normalize_email
+from app.accounts import normalize_email, release_unverified_claim
 from app.config import GOOGLE_CLIENT_ID
 from app.database import get_db
 from app.google_auth import GoogleAuthError, verify_google_credential
@@ -42,14 +42,13 @@ def google_login(
 
     profile = db.query(models.Profile).filter_by(google_sub=sub).first()
     if profile is None and account_email:
-        # Google has verified this address: it opens the account that uses it.
+        # Google has verified this address: it opens the confirmed account
+        # that uses it. An unconfirmed sign-up with it is someone's claim,
+        # maybe not the owner's: release it, never adopt it.
+        release_unverified_claim(db, account_email)
         profile = db.query(models.Profile).filter_by(account_email=account_email).first()
         if profile is not None:
             profile.google_sub = sub
-            if profile.email_verified_at is None:
-                # Whoever signed up with this address never proved it. Drop
-                # their password so it can't open the owner's account.
-                profile.password_hash = None
     if profile is None and payload.profile_id is not None:
         # Keep this browser's existing profile, but only if the token proves
         # it's theirs. A stale or foreign id just falls through to a new profile.

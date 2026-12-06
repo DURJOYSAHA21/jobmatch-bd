@@ -577,7 +577,7 @@ browser (design doc §7.1, plan `docs/superpowers/plans/2026-12-06-accounts.md`)
 
 ### Tested
 
-- `python -m pytest`: 236 passed. `npm test`: 21 passed. `npm run build` works.
+- `python -m pytest`: 244 passed. `npm test`: 21 passed. `npm run build` works.
 - New tests failed first: sign-up → verify → login, email case, wrong vs unknown email give the same answer,
   6th failure per email and 21st per IP get 429, tokens work once and expire, reset revokes every sign-in,
   linking an anonymous profile (and not someone else's), Google joining accounts (pre-hijack guard),
@@ -586,8 +586,13 @@ browser (design doc §7.1, plan `docs/superpowers/plans/2026-12-06-accounts.md`)
 
 ### Learned
 
-- **Pre-account hijacking:** someone can sign up with your address before you do. They can't confirm it, but if a
-  later Google sign-in simply joined that account, their password would still open it. Google sign-in now drops
-  the password of an unconfirmed account.
+- **Pre-account hijacking:** someone can sign up with your address before you do. They can't confirm it, but the
+  final review showed two ways they could still get in: a Google sign-in that adopted their account (their browser
+  token kept working), and the owner clicking the confirmation email the squatter triggered (their password kept
+  working). Now an unconfirmed sign-up is only a claim: a new sign-up or a Google sign-in with that address releases
+  it, and confirming needs the link **and** the password chosen at sign-up.
+- **Account emails are an attack surface:** without limits, a script can burn the Gmail quota through
+  forgot-password. Each address gets at most one link a minute, each IP at most 20 account requests or failed
+  logins in 15 minutes, and account emails stop 80 above `EMAIL_DAILY_CAP`.
 - A Python script that edits several files stops at the first failed assertion: the edits after it never happen.
   Check every file's diff, not just the commit.

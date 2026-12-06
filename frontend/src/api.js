@@ -62,8 +62,9 @@ export const api = {
       body: JSON.stringify({ email, password, profile_id: profileId }),
     }),
 
-  verifyEmail: (token) =>
-    loggedIn(request("/auth/verify", { method: "POST", body: JSON.stringify({ token }) })),
+  // The password chosen at sign-up is needed too (proves it's the same person).
+  verifyEmail: (token, password) =>
+    loggedIn(request("/auth/verify", { method: "POST", body: JSON.stringify({ token, password }) })),
 
   resendVerification: (email) =>
     request("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),

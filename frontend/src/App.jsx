@@ -28,6 +28,8 @@ export default function App() {
   const [authError, setAuthError] = useState(null);
   // Set when the page was opened from a password-reset email.
   const [resetToken, setResetToken] = useState(null);
+  // Set when the page was opened from a sign-up confirmation email.
+  const [verifyToken, setVerifyToken] = useState(null);
 
   // Try to restore a previously-saved profile from localStorage, unless the
   // page was opened from an account email (?verify= or ?reset=).
@@ -36,16 +38,9 @@ export default function App() {
     if (link) {
       // Drop the token from the address bar (and from history).
       window.history.replaceState(null, "", window.location.pathname);
-      if (link.kind === "reset") {
-        setResetToken(link.token);
-        setLoadingStoredProfile(false);
-      } else {
-        api
-          .verifyEmail(link.token)
-          .then(handleLoggedIn)
-          .catch((err) => setAuthError(err.message))
-          .finally(() => setLoadingStoredProfile(false));
-      }
+      if (link.kind === "reset") setResetToken(link.token);
+      else setVerifyToken(link.token);
+      setLoadingStoredProfile(false);
       return;
     }
     const storedId = localStorage.getItem(STORAGE_KEY);
@@ -92,6 +87,7 @@ export default function App() {
     setShowManualEntry(false);
     setOnboarding(Boolean(saved.is_new));
     setResetToken(null);
+    setVerifyToken(null);
     setAuthError(null);
   };
 
@@ -151,6 +147,7 @@ export default function App() {
         onGoogleCredential={handleGoogleCredential}
         onLoggedIn={handleLoggedIn}
         resetToken={resetToken}
+        verifyToken={verifyToken}
         onSignOut={handleLogout}
         authError={authError}
       />

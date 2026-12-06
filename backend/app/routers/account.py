@@ -14,10 +14,12 @@ from sqlalchemy.orm import Session
 from app import models, schemas
 from app.accounts import (
     consume_email_token,
+    ip_blocked,
     login_blocked,
     new_email_token,
     normalize_email,
     record_failed_login,
+    release_unverified_claim,
     valid_email,
 )
 from app.config import SITE_URL
@@ -29,6 +31,14 @@ from app.security import new_login_token, token_opens_profile
 router = APIRouter(prefix="/auth", tags=["account"])
 
 WRONG_LOGIN = "Wrong email or password"
+
+
+def _limit_ip(db: Session, request: Request) -> None:
+    """Every request that can send an email counts against the IP's limit."""
+    ip = request.client.host if request.client else ""
+    if ip_blocked(db, ip):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again in 15 minutes.")
+    record_failed_login(db, "", ip)
 
 
 def _email_or_422(raw: str) -> str:
@@ -64,15 +74,20 @@ def _send_verify_link(db: Session, profile: models.Profile) -> None:
 @router.post("/signup", status_code=201)
 def signup(
     payload: schemas.SignupIn,
+    request: Request,
     x_profile_token: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
+    _limit_ip(db, request)
     email = _email_or_422(payload.email)
-    if db.query(models.Profile.id).filter_by(account_email=email).first():
+    existing = db.query(models.Profile).filter_by(account_email=email).first()
+    if existing is not None and existing.email_verified_at is not None:
         raise HTTPException(
             status_code=409,
             detail="An account with this email already exists. Sign in, or reset your password.",
         )
+    # An unconfirmed sign-up proves nothing: this one replaces it.
+    release_unverified_claim(db, email)
     profile = None
     if payload.profile_id is not None:
         current = db.get(models.Profile, payload.profile_id)
@@ -90,10 +105,15 @@ def signup(
 
 
 @router.post("/verify", response_model=schemas.GoogleLoginOut)
-def verify_email(payload: schemas.TokenIn, db: Session = Depends(get_db)):
-    profile = consume_email_token(db, payload.token, "verify")
+def verify_email(payload: schemas.VerifyIn, db: Session = Depends(get_db)):
+    # The link proves the mailbox; the password proves it's the same person
+    # who signed up, so nobody can sign up with your address and keep a way in.
+    profile = consume_email_token(db, payload.token, "verify", password=payload.password)
     if profile is None:
-        raise HTTPException(status_code=400, detail="This link is invalid or has expired. Request a new one.")
+        raise HTTPException(
+            status_code=400,
+            detail="This link is invalid or expired, or the password isn't the one you chose when signing up.",
+        )
     is_new = profile.access_token_hash is None and not (profile.skills or profile.name)
     profile.email_verified_at = datetime.utcnow()
     # The account is the way in from now on: retire the browser-only token.
@@ -101,16 +121,24 @@ def verify_email(payload: schemas.TokenIn, db: Session = Depends(get_db)):
     return _logged_in(db, profile, is_new=is_new)
 
 
+def _sent_recently(db: Session, profile: models.Profile, purpose: str) -> bool:
+    """At most one link a minute per address, so nobody can flood an inbox."""
+    since = datetime.utcnow() - timedelta(minutes=1)
+    return (
+        db.query(models.EmailToken.id)
+        .filter_by(profile_id=profile.id, purpose=purpose)
+        .filter(models.EmailToken.created_at >= since)
+        .first()
+        is not None
+    )
+
+
 @router.post("/resend-verification")
-def resend_verification(payload: schemas.EmailIn, db: Session = Depends(get_db)):
+def resend_verification(payload: schemas.EmailIn, request: Request, db: Session = Depends(get_db)):
+    _limit_ip(db, request)
     profile = db.query(models.Profile).filter_by(account_email=normalize_email(payload.email)).first()
     if profile is not None and profile.email_verified_at is None:
-        last = (
-            db.query(models.EmailToken.created_at)
-            .filter_by(profile_id=profile.id, purpose="verify")
-            .scalar()
-        )
-        if last is None or last < datetime.utcnow() - timedelta(minutes=1):
+        if not _sent_recently(db, profile, "verify"):
             _send_verify_link(db, profile)
     return {"status": "ok"}
 
@@ -131,9 +159,11 @@ def login(payload: schemas.LoginIn, request: Request, db: Session = Depends(get_
 
 
 @router.post("/forgot-password")
-def forgot_password(payload: schemas.EmailIn, db: Session = Depends(get_db)):
+def forgot_password(payload: schemas.EmailIn, request: Request, db: Session = Depends(get_db)):
+    _limit_ip(db, request)
     profile = db.query(models.Profile).filter_by(account_email=normalize_email(payload.email)).first()
-    if profile is not None:
+    # Only confirmed accounts: an unconfirmed one is replaced by signing up again.
+    if profile is not None and profile.email_verified_at is not None and not _sent_recently(db, profile, "reset"):
         token = new_email_token(db, profile, "reset")
         db.commit()
         send_counted(
