@@ -74,11 +74,6 @@ export const api = {
 
   seedJobs: () => request("/jobs/seed", { method: "POST" }),
 
-  fetchJobs: (source) => {
-    const params = source ? `?source=${source}` : "";
-    return request(`/jobs/fetch${params}`, { method: "POST" });
-  },
-
   getJobCount: () => request("/jobs/count"),
 
   getAllJobs: (filters = {}, limit = 500) => {

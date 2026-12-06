@@ -1,166 +1,171 @@
-# Deploy JobMatch BD (Neon + Render + Vercel)
+# Deploy JobMatch BD (Oracle Cloud Always Free + Cloudflare Pages)
 
-Follow these steps in order. Secrets stay in each host's dashboard — never commit `.env`.
+Everything runs at zero cost:
 
-## Prerequisites
+| Part | Where | Free plan |
+|---|---|---|
+| API, worker, Postgres 17, HTTPS (Caddy) | One Oracle Cloud **Always Free** Arm VM, Docker Compose | 2 OCPU, 12 GB RAM (limit since 2026-06-15) |
+| Website (React build) | Cloudflare Pages | Commercial use allowed |
+| API hostname | DuckDNS subdomain | Free |
+| Backups | Oracle Object Storage bucket, same account | Always Free allowance (check the current size in Oracle's docs) |
+| Email | A dedicated Gmail account (app password) | ~500 emails a day; the app caps itself at 400 |
+| Uptime alarm | GitHub Actions (`.github/workflows/uptime.yml`) | Free |
 
-- GitHub account (repo for this project)
-- Free accounts: [Neon](https://neon.tech), [Render](https://render.com), [Vercel](https://vercel.com)
+Secrets live only in `.env` on the server and in each dashboard. Never commit `.env`.
 
----
-
-## 0. Push this repo to GitHub
-
-From `jobmatch-bd/` (already initialized with an initial commit on `main`):
-
-```powershell
-# One-time: log in (opens browser / device code)
-gh auth login
-
-# Create a private or public repo and push
-gh repo create jobmatch-bd --public --source=. --remote=origin --push
-```
-
-Or without `gh`: create an empty repo on github.com, then:
-
-```powershell
-git remote add origin https://github.com/YOUR_USERNAME/jobmatch-bd.git
-git push -u origin main
-```
+> **Idle reclaim:** Oracle may reclaim an Always Free VM if, over 7 days, CPU
+> (95th percentile), network **and** memory all stay under 20%. The owner
+> accepted this risk. Don't inflate usage to dodge the rule. The uptime
+> workflow emails you if the API stops answering. Then follow
+> [Rebuild after a reclaim](#11-rebuild-after-a-reclaim).
 
 ---
 
-## 1. Database — Neon
+## 1. Create the VM
 
-1. Create a project at https://console.neon.tech
-2. Copy the connection string (use the **pooled** URL if Neon shows one), e.g.  
-   `postgresql://user:pass@ep-xxxx.region.aws.neon.tech/neondb?sslmode=require`
-3. Keep it for Render's `DATABASE_URL`.
+1. Oracle Cloud console → **Compute → Instances → Create instance**.
+2. Image: **Canonical Ubuntu 24.04**. Shape: **VM.Standard.A1.Flex**, **2 OCPU, 12 GB**.
+   That is the whole Always Free Arm allowance. More gets the instance disabled.
+3. Add your SSH public key. Keep the default boot volume (well inside the 200 GB free block storage).
+4. If creation fails with "Out of host capacity", try another availability domain, or try again later.
+5. **Networking → the instance's subnet → Security list → Add ingress rules:**
+   TCP **80** and **443** from `0.0.0.0/0`.
+6. Oracle's Ubuntu images also block those ports in the VM's own firewall. SSH in (`ssh ubuntu@<public-ip>`) and run:
+   ```bash
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+   sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+   sudo netfilter-persistent save
+   ```
 
-Tables are created automatically on backend startup.
-
----
-
-## 2. Backend — Render
-
-1. New → **Web Service** → connect the GitHub repo
-2. Settings:
-   - **Root Directory:** `backend`
-   - **Runtime:** Python 3
-   - **Build Command:** `pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt`
-   - **Start Command:** `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - No PyTorch: embeddings run on ONNX Runtime (fastembed), so the API fits in 512 MB.
-3. Environment variables:
-
-| Key | Value |
-|-----|--------|
-| `DATABASE_URL` | Neon connection string |
-| `PYTHON_VERSION` | `3.11.9` (required — Render defaults to a too-new Python) |
-| `CORS_ORIGINS` | `https://YOUR-APP.vercel.app` (set after Vercel deploy, then redeploy) |
-| `ADMIN_KEY` | Long random secret for admin endpoints (`python -c "import secrets; print(secrets.token_urlsafe(32))"`). Leave empty and they stay switched off |
-| `FETCH_COOLDOWN_MINUTES` | Optional — minutes between visitor-triggered job fetches (default `30`) |
-| `MAX_LINKEDIN_DETAILS` | Optional — LinkedIn job pages read per fetch for full descriptions (default `40`) |
-| `RAPIDAPI_KEY` | Optional — for live JSearch fetch |
-| `MAX_CV_MB` | Optional — largest CV upload in MB (default `2`); CVs are stored in the database |
-| `MAX_TOTAL_CV_MB` | Optional — all CVs together may use at most this many MB (default `300`); new uploads are refused after that |
-| `GOOGLE_CLIENT_ID` | Optional — turns on "Sign in with Google" (see [Google sign-in](#google-sign-in)) |
-| `JOB_MAX_AGE_DAYS` | Optional — hide jobs with no deadline that no fetch has seen for this many days (default `45`, `0` = never) |
-| `SMTP_HOST` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | Optional — email alerts |
-
-4. Deploy. Open `https://YOUR-SERVICE.onrender.com/` — expect `{"status":"ok","service":"jobmatch-bd-api"}`.
-5. Seed sample jobs once:
+## 2. Install Docker
 
 ```bash
-curl -X POST https://YOUR-SERVICE.onrender.com/jobs/seed
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker ubuntu   # log out and back in afterwards
 ```
 
-**Note:** Free Render spins down after idle; first request (and first match) can take 30–60s while the MiniLM model downloads.
+## 3. API hostname (DuckDNS)
 
-Alternatively apply the repo root [`render.yaml`](render.yaml) Blueprint and fill in the synced env vars.
+1. Sign in at <https://www.duckdns.org>, add a subdomain, e.g. `jobmatch-bd`.
+2. Set its IP to the VM's public IP. The IP stays the same while the instance exists.
+3. Your API address is `https://jobmatch-bd.duckdns.org`.
 
----
-
-## 3. Frontend — Vercel
-
-1. Import the same GitHub repo at https://vercel.com/new
-2. Settings:
-   - **Root Directory:** `frontend`
-   - **Framework Preset:** Vite
-3. Environment variable:
-
-| Key | Value |
-|-----|--------|
-| `VITE_API_URL` | `https://YOUR-SERVICE.onrender.com` (no trailing slash) |
-| `VITE_GOOGLE_CLIENT_ID` | Optional — same value as `GOOGLE_CLIENT_ID` on Render |
-
-4. Deploy. Copy the production URL (e.g. `https://jobmatch-bd.vercel.app`).
-5. Back on Render: set `CORS_ORIGINS` to that exact origin (include `https://`), then **Manual Deploy**.
-
----
-
-## 4. Verify
-
-1. Open the Vercel URL
-2. Create a profile (add email if you want alerts)
-3. Load sample jobs or Fetch jobs
-4. Check **Matches**, **All Jobs**, and **Shortlist**
-
-If the browser shows CORS errors, `CORS_ORIGINS` on Render must match the Vercel origin exactly.
-
-Admin-only calls send the key as a header:
+## 4. Start the stack
 
 ```bash
-curl https://YOUR-SERVICE.onrender.com/match/debug/self-check -H "X-Admin-Key: <ADMIN_KEY>"
-curl -X DELETE https://YOUR-SERVICE.onrender.com/jobs/clear -H "X-Admin-Key: <ADMIN_KEY>"
-curl -X POST https://YOUR-SERVICE.onrender.com/jobs/fetch -H "X-Admin-Key: <ADMIN_KEY>"   # skips the cooldown
+sudo mkdir -p /opt/jobmatch-bd && sudo chown ubuntu /opt/jobmatch-bd
+git clone https://github.com/DURJOYSAHA21/jobmatch-bd /opt/jobmatch-bd
+cd /opt/jobmatch-bd
+cp .env.example .env
+nano .env        # fill in every value; generate secrets with: openssl rand -hex 24
+chmod 600 .env
+docker compose up -d --build
+docker compose ps            # api "healthy", worker and caddy "Up"
+curl https://jobmatch-bd.duckdns.org/    # {"status":"ok",...}
 ```
 
-### Daily job refresh
+The first build takes several minutes (it downloads the embedding model into the image).
+The `api` container runs `alembic upgrade head` on every start. The `worker` fetches JSearch every
+`JSEARCH_EVERY_HOURS`, and sends reminders and computes embeddings daily.
 
-`.github/workflows/refresh-jobs.yml` fetches LinkedIn jobs every day at 06:00 Dhaka time and JSearch jobs every 3rd day (about 120 of the 200 free RapidAPI requests a month). Without it, no new jobs arrive and the site empties once every job is older than `JOB_MAX_AGE_DAYS`.
+## 5. Move the data from Neon (one time)
 
-Each run makes one fetch, so it works without any setup. Optional: add the repo secret `ADMIN_KEY` (Settings → Secrets and variables → Actions) with the exact value from Render, so a manual run isn't blocked by the 30-minute cooldown.
+Skip this for a fresh install. On the VM, after step 4. Docker supplies a matching `pg_dump`:
 
-Test it once: Actions → **Refresh jobs** → **Run workflow**.
+```bash
+cd /opt/jobmatch-bd
+# pg_dump must be the same major version as Neon's Postgres or newer. Neon shows the
+# version in its dashboard; the stack runs Postgres 17, which can restore 17 and older.
+docker run --rm postgres:17-alpine pg_dump "<Neon connection string>" -Fc --no-owner --no-acl   | gzip > /tmp/neon.dump.gz
+./deploy/restore.sh /tmp/neon.dump.gz
+rm /tmp/neon.dump.gz
+```
 
-If your API isn't at `https://jobmatch-bd.onrender.com`, change `API_URL` in the workflow. GitHub pauses scheduled workflows after 60 days without a commit; re-enable it from the Actions tab.
+If Neon runs a version newer than 17, change `postgres:17-alpine` both here and in `docker-compose.yml`
+to that version first.
 
----
+`restore.sh` notices that the Neon database predates Alembic, stamps it as revision `0001`, and the API's start-up
+upgrades it. The first start also removes the jobs the old LinkedIn/BDjobs scrapers collected
+(the log shows `[compliance] scraped jobs purged: ...`). Jobs that someone tracks are kept as title, company and link only.
+When everything works, delete the Neon project and the Render service.
 
-## Google sign-in
+## 6. Email (Gmail)
 
-Optional. Without it the app works as before (profiles live in one browser).
+1. Create a **new Gmail account used only for this app**. Don't use your personal one.
+2. Turn on **2-Step Verification** (authenticator app or passkey, not SMS).
+3. <https://myaccount.google.com/apppasswords> → create an app password.
+4. In `.env`: `SMTP_USER` and `SMTP_FROM` = that address, `SMTP_PASSWORD` = the app password, then `docker compose up -d`.
 
-1. <https://console.cloud.google.com/> → create or pick a project.
-2. **APIs & Services → OAuth consent screen:** External, app name
-   "JobMatch BD", your support email. Scopes: the defaults (`email`,
-   `profile`, `openid`) are all it needs. **Publish** the app, otherwise only
-   listed test users can sign in.
-3. **APIs & Services → Credentials → Create credentials → OAuth client ID →
-   Web application.** Under **Authorized JavaScript origins** add
-   `https://YOUR-APP.vercel.app` and, for local dev, `http://localhost:5173`
-   and `http://localhost` (Google needs both for localhost). No redirect URI
-   is needed.
-4. Copy the client ID (`…apps.googleusercontent.com`) into
-   `GOOGLE_CLIENT_ID` on Render **and** `VITE_GOOGLE_CLIENT_ID` on Vercel,
-   then redeploy both (Vite bakes `VITE_*` values in at build time).
+Send only emails users asked for. If Google suspends the account, emails stop.
+The upgrade path is a domain plus a transactional email provider.
 
-Google doesn't accept wildcard origins, so the button won't work on Vercel
-preview URLs unless you add each one.
+## 7. Website (Cloudflare Pages)
 
----
+1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → this repo.
+2. Project name `jobmatch-bd` (the site becomes `https://jobmatch-bd.pages.dev`).
+3. Build settings: root directory `frontend`, build command `npm run build`, output `dist`.
+4. Environment variables (Production **and** Preview):
+   `VITE_API_URL=https://jobmatch-bd.duckdns.org`, `VITE_GOOGLE_CLIENT_ID=<client id>`,
+   `VITE_SOURCE_URL=https://github.com/DURJOYSAHA21/jobmatch-bd`.
+5. If you chose another project name, put its address in `CORS_ORIGINS` and `SITE_URL` in `.env`.
+   Allow only your own `*.<name>.pages.dev`, never all of `*.pages.dev`.
 
-## Upgrading an existing deployment
+## 8. Google sign-in
 
-New database columns are added automatically when the backend starts
-(`_ensure_schema()` in `backend/app/main.py`); there is no separate migration
-step. See [CHANGES.md](CHANGES.md) for what each release needs, e.g. step 2
-needs `ADMIN_KEY` set on Render.
+1. <https://console.cloud.google.com/> → **APIs & Services → OAuth consent screen**: External, app name "JobMatch BD",
+   your support email, default scopes. **Publish** the app.
+2. **Credentials → Create credentials → OAuth client ID → Web application.** Authorized JavaScript origins:
+   `https://jobmatch-bd.pages.dev`, plus `http://localhost:5173` and `http://localhost` for local development.
+3. Put the client ID in `GOOGLE_CLIENT_ID` (`.env`) and `VITE_GOOGLE_CLIENT_ID` (Cloudflare Pages). Redeploy both.
+
+## 9. Backups
+
+1. Oracle console → **Storage → Buckets → Create bucket** `jobmatch-backups` (Standard tier).
+2. Bucket → **Lifecycle policy rules → Create rule**: delete objects older than **14 days**.
+3. Bucket → **Pre-Authenticated Requests → Create**: target **Bucket**, access **Permit object writes**,
+   expiry far in the future (e.g. 5 years; note the date). Copy the URL. It ends in `/o/`.
+4. Put it in `.env` as `OCI_BACKUP_PAR_URL`. It can't read or list backups, but it could overwrite one with the
+   same name, so keep `.env` private (`chmod 600`).
+5. Test it: `./deploy/backup.sh`. The bucket now has `jobmatch-YYYY-MM-DD.dump.gz`.
+6. Schedule it (02:15 in Dhaka):
+   ```bash
+   (crontab -l 2>/dev/null; echo '15 20 * * * cd /opt/jobmatch-bd && ./deploy/backup.sh >> /home/ubuntu/backup.log 2>&1') | crontab -
+   ```
+7. **Restore drill (once, before launch):** download a backup from the bucket, run `./deploy/restore.sh <file>`,
+   and check that the site shows the same jobs.
+
+## 10. Uptime alarm
+
+GitHub repo → **Settings → Secrets and variables → Actions → Variables → New repository variable**:
+`API_URL` = `https://jobmatch-bd.duckdns.org`. The **Uptime** workflow then checks it every 30 minutes,
+and a failed run emails you. GitHub switches scheduled workflows off after 60 days without commits to the repo.
+Check **Actions → Uptime** now and then, and re-enable it if needed.
+
+## 11. Rebuild after a reclaim
+
+If the VM is gone or stopped for good:
+1. Steps 1 to 4 (new VM, Docker, point DuckDNS at the new IP, clone, the same `.env`, `docker compose up -d --build`).
+   Keep a copy of `.env` somewhere safe for this.
+2. Download the newest backup from the bucket and run `./deploy/restore.sh <file>`.
+3. Re-add the cron line (step 9.6).
+
+## 12. Updating
+
+```bash
+cd /opt/jobmatch-bd && git pull && docker compose up -d --build
+```
+
+Database changes are Alembic migrations, applied by the API as it starts. See [CHANGES.md](CHANGES.md) for what each release needs.
 
 ---
 
 ## Env cheat sheet
 
-**Render (backend):** `DATABASE_URL`, `CORS_ORIGINS`, `PYTHON_VERSION`, `ADMIN_KEY`, optional `GOOGLE_CLIENT_ID`, optional `JOB_MAX_AGE_DAYS`, optional `FETCH_COOLDOWN_MINUTES`, optional `RAPIDAPI_KEY`, optional SMTP_*  
+Server (`.env`, from `.env.example`): `API_DOMAIN`, `POSTGRES_PASSWORD`, `SITE_URL`, `CORS_ORIGINS`, `CONTACT_EMAIL`,
+`ADMIN_KEY`, `RAPIDAPI_KEY`, `JSEARCH_EVERY_HOURS`, `WORKER_TICK_SECONDS`, `JOB_MAX_AGE_DAYS`, `GOOGLE_CLIENT_ID`,
+`SMTP_*`, `MATCH_EMAIL_THRESHOLD`, `OCI_BACKUP_PAR_URL`.
 
-**Vercel (frontend):** `VITE_API_URL`, optional `VITE_GOOGLE_CLIENT_ID`
+Website (Cloudflare Pages): `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_SOURCE_URL`.
+
+Admin-only API calls send the `X-Admin-Key` header, e.g. a manual fetch:
+`curl -X POST https://jobmatch-bd.duckdns.org/jobs/fetch -H "X-Admin-Key: $ADMIN_KEY"`.

@@ -10,9 +10,8 @@ It combines **semantic similarity** (sentence embeddings, so "neural networks"
 can match "deep learning") with **structured matching** of skills, education,
 experience and location.
 
-**Live demo: <https://jobmatch-bd.vercel.app>**
-The API runs on Render's free plan, so the first request after a quiet period
-can take about a minute while the server wakes up.
+**Live:** the website moves to `https://jobmatch-bd.pages.dev` (Cloudflare Pages) and the API to an
+Oracle Cloud Always Free VM. See [DEPLOY.md](DEPLOY.md).
 
 ![Ranked job matches](docs/screenshots/02-matches.png)
 
@@ -40,9 +39,6 @@ can take about a minute while the server wakes up.
   before and the day of a next step, and 14 days after applying with no update
 - **Market insights:** most wanted skills (marked when they're on your
   profile), cities, remote vs office, job types and experience asked for
-- **Full LinkedIn descriptions:** search results only show title, company and
-  location, so each fetch also reads the job's public page for the full text
-  and "Employment type", which matching and filters then use
 - **Email alerts (optional):** when new jobs arrive, profiles with an email
   address get a digest of jobs scoring at least 50
 - **Sign in with Google (optional):** your profile and shortlist are saved to
@@ -56,7 +52,7 @@ can take about a minute while the server wakes up.
 - **Light and dark mode:** follows the phone or computer setting on the first
   visit; the ☀/☾ switch in the top bar remembers your choice
 - **Cards or list:** full job cards (score ring, quick facts, skills, one-line
-  reason, "Apply on LinkedIn") or a one-line-per-job list for fast scanning
+  reason, apply link) or a one-line-per-job list for fast scanning
 
 ## Screenshots
 
@@ -98,10 +94,10 @@ the score.
 |---|---|
 | Backend | Python 3.11, FastAPI, SQLAlchemy, Pydantic |
 | NLP | fastembed (`all-MiniLM-L6-v2` on ONNX Runtime), spaCy `PhraseMatcher`, pdfplumber |
-| Job fetching | httpx, BeautifulSoup |
-| Database | PostgreSQL in production (Neon); SQLite file for local development |
+| Job fetching | httpx (official APIs only), a worker process on a schedule |
+| Database | PostgreSQL 17 in production (Docker), Alembic migrations; SQLite file for local development |
 | Frontend | React, Vite, Tailwind CSS |
-| Hosting | Vercel (frontend), Render (API), Neon (database) |
+| Hosting | Cloudflare Pages (frontend); one Oracle Cloud Always Free Arm VM with Docker Compose: Caddy, API, worker, Postgres |
 
 ## Architecture
 
@@ -110,7 +106,7 @@ flowchart LR
     U[Browser<br/>React + Vite] -->|REST| A[FastAPI]
     A --> N[NLP core<br/>skill extraction,<br/>embeddings, scoring]
     A --> D[(PostgreSQL / SQLite)]
-    F[Job fetchers<br/>LinkedIn, JSearch, BDjobs] --> A
+    W[Worker<br/>JSearch every 3 days,<br/>daily reminders + embeddings] --> D
     A --> E[Email alerts<br/>SMTP]
 ```
 
@@ -144,8 +140,8 @@ npm run dev
 The first match request takes a few seconds while the embedding model
 (~80 MB) downloads. It is cached after that.
 
-The model runs on ONNX Runtime (fastembed) instead of PyTorch, so the API
-fits in the 512 MB of Render's free plan.
+The model runs on ONNX Runtime (fastembed) instead of PyTorch, which keeps memory low.
+The Docker image has the model built in, so containers never download it.
 
 ## Tests
 
@@ -157,7 +153,7 @@ python -m pytest
 
 192 tests cover skill extraction, every scoring signal, the API flow, admin
 protection, profile privacy, Google sign-in, job deadlines, CV storage, JSearch
-parsing, LinkedIn job pages, job facts, filters, the application tracker and
+parsing, the removal of scraped jobs, migrations, the worker schedule, job facts, filters, the application tracker and
 reminders, and insights (Google is
 faked, never called). They use a throwaway SQLite database and
 replace the embedding model with a small fake, so they run in a few seconds.
@@ -180,7 +176,7 @@ GitHub Actions runs both test suites, plus a frontend build, on every push.
 | Saved CVs | stored in the database, never in profile responses; download is owner-only and sent with `Cache-Control: no-store`. Uploads are size-capped (`MAX_CV_MB` per file, `MAX_TOTAL_CV_MB` for all CVs together), must really be a PDF (`%PDF-`), and filenames are sanitised |
 | Google sign-in | the backend checks Google's signature, expiry, issuer and that the ID token was issued for our `GOOGLE_CLIENT_ID`, and requires a verified email. Each signed-in browser gets its own token (hashed in `login_tokens`); signing out revokes only that one |
 | Admin endpoints | `DELETE /jobs/clear` and `/match/debug/self-check` need `X-Admin-Key` = `ADMIN_KEY`; with no `ADMIN_KEY` set they're switched off |
-| Scraping abuse | visitors can trigger `POST /jobs/fetch` once per 30 minutes (`FETCH_COOLDOWN_MINUTES`) |
+| API quota | `POST /jobs/fetch` is admin-only; the worker fetches on a schedule kept in the database, so restarts don't spend the RapidAPI quota |
 | Secrets | compared in constant time; `.env` files are git-ignored |
 | CORS | only the configured frontend origins can call the API from a browser |
 
@@ -203,7 +199,7 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | `GET` | `/jobs`, `/jobs/{id}`, `/jobs/count` | anyone | List and read jobs (open ones only; `?include_closed=true` for all). Filters: `q`, `location`, `work_mode`, `job_type`, `max_years`, `posted_within_days` |
 | `GET` | `/insights` | anyone | Top skills, cities, work modes, job types and experience across open jobs |
 | `POST` | `/jobs/seed` | anyone | Load the sample jobs (only into an empty table) |
-| `POST` | `/jobs/fetch?source=` | anyone, rate-limited | Fetch new jobs from `linkedin`, `jsearch` or `bdjobs` (or all) |
+| `POST` | `/jobs/fetch?source=` | admin | Fetch new jobs now from `jsearch` (or all sources) |
 | `DELETE` | `/jobs/clear` | admin | Remove all jobs |
 | `GET` | `/match/debug/self-check` | admin | Model and database diagnostics |
 
@@ -215,32 +211,27 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | Source | How | Notes |
 |---|---|---|
 | Sample jobs | `backend/app/seed_data/jobs_seed.csv` | 16 hand-written postings for development and demos |
-| LinkedIn | public job-search pages (no login) | gives title, company and location only, no full description |
 | JSearch (RapidAPI) | official API, needs `RAPIDAPI_KEY` | aggregates Google Jobs, LinkedIn, Indeed; free plan is 200 requests a month |
-| BDjobs | best-effort HTML scraper, only when requested with `source=bdjobs` | breaks if BDjobs changes its page layout |
 
 New jobs are de-duplicated by title + company before they're saved.
 
-**Deadlines:** JSearch gives an expiry date and BDjobs shows "Deadline: …"
-on its listings; both are stored. A job closes the day after its deadline
-(Bangladesh time). LinkedIn cards have no deadline, so a job without one is
-hidden once no fetch has seen it for `JOB_MAX_AGE_DAYS` (default 45). Closed
-jobs stay in your shortlist, marked "Closed".
+**Deadlines:** JSearch gives an expiry date, which is stored. A job closes the day after its deadline
+(Bangladesh time). A job without one is hidden once no fetch has seen it for `JOB_MAX_AGE_DAYS`
+(default 45). Closed jobs stay in your shortlist, marked "Closed".
 
-LinkedIn and BDjobs don't offer a public API for this, and their terms limit
-automated collection. These fetchers are for learning and demonstration. A
-production version should use an official or licensed feed.
+**Only sources whose terms allow this use.** The old LinkedIn and BDjobs scrapers were removed
+because those sites' terms forbid automated collection. Their jobs were deleted, except ones someone
+tracks, which keep only title, company and link (`backend/app/compliance.py`). Every outgoing request
+sends an honest `JobMatchBD/1.0` User-Agent.
 
 ## Deployment
 
-Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short:
-- **Database:** a Neon Postgres database.
-- **API:** `backend/` on Render (`render.yaml` is a ready Render Blueprint), Python 3.11.9.
-- **Frontend:** `frontend/` on Vercel, with `VITE_API_URL` set to the Render URL.
-- **CORS:** `CORS_ORIGINS` on Render must be the Vercel URL.
-- **Admin:** set `ADMIN_KEY` on Render to a long random value.
-- **Google sign-in (optional):** an OAuth client ID in `GOOGLE_CLIENT_ID`
-  (Render) and `VITE_GOOGLE_CLIENT_ID` (Vercel).
+Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short, at zero cost:
+- **Server:** one Oracle Cloud Always Free Arm VM (2 OCPU, 12 GB) running `docker compose up -d --build`
+  with Caddy (HTTPS), the API, the worker and Postgres. Settings in `.env` (see `.env.example`).
+- **Frontend:** `frontend/` on Cloudflare Pages, with `VITE_API_URL` set to the API's DuckDNS address.
+- **Backups:** `deploy/backup.sh` nightly to Oracle Object Storage; `deploy/restore.sh` to restore.
+- **Uptime:** `.github/workflows/uptime.yml` pings the API every 30 minutes.
 
 ## Known limitations
 
@@ -248,15 +239,14 @@ Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short:
   browser that created it; clearing browser data loses it. There's no
   email/password sign-in.
 - **Jobs without a deadline are guessed closed** after `JOB_MAX_AGE_DAYS`
-  without being seen in a fetch, so the "Fetch more jobs" button needs
-  pressing now and then to keep them.
+  without being seen in a fetch.
+- **Fewer Bangladesh jobs** since the scrapers were removed: JSearch's free quota is the only live source for now.
 - **Alert emails aren't verified,** so double opt-in is needed before relying on alerts.
 - **Embeddings are computed on every match request.** That's fine for ~100
   jobs. For thousands, job embeddings should be computed once when the job is
   saved.
 - **Some signals are simple keyword checks.** Education and experience use
   keyword heuristics, not real parsing of degrees or years.
-- **LinkedIn jobs have little text,** so they are matched mostly on their title.
 - **Only tech/CS jobs** are covered by the skills taxonomy.
 
 ## Project docs
@@ -266,4 +256,9 @@ Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short:
 | [CONTEXT.md](CONTEXT.md) | What the product is, how it works, design decisions and trade-offs |
 | [AGENTS.md](AGENTS.md) | Commands, repo map and coding rules, for developers and AI coding agents |
 | [CHANGES.md](CHANGES.md) | Every change with the reason, the files and how it was tested |
-| [DEPLOY.md](DEPLOY.md) | Step-by-step deployment (Neon + Render + Vercel) |
+| [DEPLOY.md](DEPLOY.md) | Step-by-step deployment (Oracle Cloud VM + Cloudflare Pages) |
+
+## License
+
+Licensed under the GNU Affero General Public License v3.0 (see [LICENSE](LICENSE)).
+If you run a modified version as a network service, you must offer its source code to its users.

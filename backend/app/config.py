@@ -14,14 +14,14 @@ DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./jobmatch.db"
 # ── CORS ──────────────────────────────────────────────────────────────────
 #
 # Split CORS_ORIGINS on commas into exact origins and wildcard patterns.
-# A "*" is allowed inside an entry, e.g. "https://*.vercel.app", so Vercel
-# preview deployments (which get a new hostname per deploy) don't break the
-# production app.
+# A "*" is allowed inside an entry, e.g. "https://*.jobmatch-bd.pages.dev", so
+# Cloudflare Pages preview deployments (a new hostname per deploy) don't break
+# the production app. Never allow all of *.pages.dev: anyone can host there.
 #
 # Gotchas this handles, all of which look like "the API is broken" from the
 # browser (the request fails the preflight with 400 "Disallowed CORS origin"
 # and the frontend only sees a bare "Failed to fetch"):
-#   - a trailing slash in the configured URL ("https://x.vercel.app/")
+#   - a trailing slash in the configured URL ("https://x.pages.dev/")
 #   - whitespace around commas
 #   - the Vite dev server falling back to 5174 when 5173 is taken
 #
@@ -31,7 +31,8 @@ DEFAULT_CORS_ORIGINS = ",".join(
         "http://localhost:5174",
         "http://127.0.0.1:5173",
         "http://127.0.0.1:5174",
-        "https://*.vercel.app",
+        "https://jobmatch-bd.pages.dev",
+        "https://*.jobmatch-bd.pages.dev",
     ]
 )
 
@@ -93,16 +94,13 @@ MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))
 # sent as the X-Admin-Key header. Empty = those endpoints are switched off.
 ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 
-# Visitors can trigger POST /jobs/fetch (the "Fetch more jobs" button) at most
-# once per this many minutes, so nobody can make the server scrape in a loop.
-# Requests with the admin key skip the wait.
-FETCH_COOLDOWN_MINUTES = int(os.getenv("FETCH_COOLDOWN_MINUTES", "30"))
+# The worker (app/worker.py) fetches JSearch every this many hours. 72 keeps
+# 12 queries a run near 120 of RapidAPI's free 200 requests a month.
+JSEARCH_EVERY_HOURS = float(os.getenv("JSEARCH_EVERY_HOURS", "72"))
+# How often the worker wakes up to check what is due (seconds).
+WORKER_TICK_SECONDS = int(os.getenv("WORKER_TICK_SECONDS", "3600"))
 
-# LinkedIn search cards have no description; each fetch opens up to this many
-# job pages (new jobs first, then old card-only ones) to get the full text.
-MAX_LINKEDIN_DETAILS = int(os.getenv("MAX_LINKEDIN_DETAILS", "40"))
-
-# Jobs without a deadline (e.g. LinkedIn cards) are hidden once no fetch has
+# Jobs without a deadline are hidden once no fetch has
 # seen them for this many days. Jobs with a deadline close the day after it.
 # 0 = never hide jobs that have no deadline.
 JOB_MAX_AGE_DAYS = int(os.getenv("JOB_MAX_AGE_DAYS", "45"))
@@ -121,3 +119,8 @@ MAX_CV_MB = float(os.getenv("MAX_CV_MB", "2"))
 # anonymous profile, so without a total cap uploads could fill the database
 # (Neon's free tier is 0.5 GB) and take the whole site down.
 MAX_TOTAL_CV_MB = float(os.getenv("MAX_TOTAL_CV_MB", "300"))
+
+# Public address of the site. Outgoing requests name it in an honest
+# User-Agent, so a source can see who is calling and how to reach us.
+SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
+USER_AGENT = f"JobMatchBD/1.0 (+{SITE_URL}/about)"

@@ -35,3 +35,11 @@ Thumbs.db
 # Deploy / logs
 *.log
 .vercel/
+.superpowers/
+
+# Database dumps (they contain user data)
+*.dump
+*.dump.gz
+
+# Local-only compose overrides
+docker-compose.override.yml

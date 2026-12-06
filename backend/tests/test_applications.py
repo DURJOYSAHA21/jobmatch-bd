@@ -178,8 +178,8 @@ def test_reminders_still_go_when_a_fetch_finds_no_jobs(client, db, monkeypatch):
         return []
 
     calls = []
-    monkeypatch.setattr(manager, "fetch_linkedin_jobs", nothing)
+    monkeypatch.setattr(manager, "fetch_jsearch_jobs", nothing)
     monkeypatch.setattr(manager, "send_application_reminders", lambda db: calls.append(1) or {"reminder_emails": 0})
-    result = asyncio.run(manager.fetch_and_store(db, source="linkedin"))
+    result = asyncio.run(manager.fetch_and_store(db, source="jsearch"))
     assert calls == [1]
     assert result["reminders"] == {"reminder_emails": 0}

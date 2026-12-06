@@ -16,6 +16,9 @@ class Job(Base):
     description: Mapped[str] = mapped_column(Text)
     location: Mapped[str] = mapped_column(String(200), default="")
     source_url: Mapped[str] = mapped_column(String(500), default="")
+    # Where the job came from: "jsearch", "seed", or "legacy" for a job left
+    # over from the removed scrapers (see app/compliance.py).
+    source: Mapped[str] = mapped_column(String(40), default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     # Last day to apply, when the source says (see app/deadlines.py).
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -40,6 +43,24 @@ class Job(Base):
     @property
     def min_years(self) -> int | None:
         return job_facts(self.title, self.description).min_years
+
+
+class FetchRun(Base):
+    """
+    One scheduled job run by the worker (a source fetch, or "maintenance").
+
+    The worker reads the latest run per source from here to decide what is
+    due, so restarting it doesn't fetch again early and spend the quota.
+    """
+
+    __tablename__ = "fetch_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(40), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    result: Mapped[str] = mapped_column(Text, default="")  # JSON summary
+    error: Mapped[str] = mapped_column(Text, default="")
 
 
 class Profile(Base):

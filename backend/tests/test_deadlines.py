@@ -149,17 +149,17 @@ def test_max_age_zero_keeps_jobs_without_deadline(seeded_client, mixed_jobs, mon
 # ── Fetching ──
 
 def run_fetch(monkeypatch, db, scraped):
-    async def fake_linkedin():
+    async def fake_jsearch():
         return [dict(job) for job in scraped]
 
-    monkeypatch.setattr(manager, "fetch_linkedin_jobs", fake_linkedin)
+    monkeypatch.setattr(manager, "fetch_jsearch_jobs", fake_jsearch)
     monkeypatch.setattr(manager, "notify_profiles_of_new_jobs", lambda db, jobs: {"emails_sent": 0})
-    return asyncio.run(manager.fetch_and_store(db, source="linkedin"))
+    return asyncio.run(manager.fetch_and_store(db, source="jsearch"))
 
 
 def scraped_job(title, deadline=None):
     return {"title": title, "company": "Acme", "description": "Python", "location": "Dhaka",
-            "source_url": "", "deadline": deadline, "source": "linkedin"}
+            "source_url": "", "deadline": deadline, "source": "jsearch"}
 
 
 def test_fetch_skips_jobs_already_closed(client, db, monkeypatch):
@@ -169,7 +169,7 @@ def test_fetch_skips_jobs_already_closed(client, db, monkeypatch):
         scraped_job("Open Role", today + timedelta(days=2)),
     ])
     assert result["new_jobs_added"] == 1
-    assert result["sources"]["linkedin"]["expired"] == 1
+    assert result["sources"]["jsearch"]["expired"] == 1
     assert [j.title for j in db.query(models.Job).all()] == ["Open Role"]
 
 

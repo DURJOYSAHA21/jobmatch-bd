@@ -5,9 +5,10 @@ pydantic==2.10.3
 python-multipart==0.0.19
 python-dotenv==1.0.1
 psycopg2-binary==2.9.10
+alembic==1.14.0
 
 # NLP
-spacy==3.8.2
+spacy==3.8.7
 # spaCy 3.8 imports click, but newer typer versions no longer install it.
 click>=8.1,<9
 # Sentence embeddings on ONNX Runtime: no PyTorch, so the API fits in

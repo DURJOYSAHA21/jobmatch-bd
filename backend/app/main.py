@@ -3,10 +3,10 @@ import threading
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import inspect, text
 
 from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
-from app.database import Base, engine
+from app.compliance import purge_scraped_jobs
+from app.database import SessionLocal
 from app.routers import auth, insights, jobs, match, profile, shortlist
 
 logger = logging.getLogger("jobmatch")
@@ -32,67 +32,6 @@ app.include_router(jobs.router)
 app.include_router(match.router)
 app.include_router(shortlist.router)
 app.include_router(insights.router)
-
-
-def _ensure_schema():
-    """create_all won't add new columns to existing tables — patch those here."""
-    Base.metadata.create_all(bind=engine)
-    tables = set(inspect(engine).get_table_names())
-
-    _add_missing_columns(
-        "profiles",
-        tables,
-        {
-            "email": "VARCHAR(255) DEFAULT ''",
-            "access_token_hash": "VARCHAR(64)",
-            "google_sub": "VARCHAR(255)",
-            "google_email": "VARCHAR(255) DEFAULT ''",
-            "job_filters": "TEXT DEFAULT ''",
-        },
-    )
-    _add_missing_columns(
-        "jobs",
-        tables,
-        {
-            # NULL = no known deadline: old rows stay visible.
-            "deadline": "DATE",
-            "last_seen_at": "TIMESTAMP",
-            # NULL = not encoded yet; the next fetch fills it in.
-            "embedding": "BYTEA" if engine.dialect.name == "postgresql" else "BLOB",
-            "embedding_key": "VARCHAR(32)",
-        },
-    )
-    _add_missing_columns(
-        "shortlist",
-        tables,
-        {
-            "applied_at": "TIMESTAMP",
-            "notes": "TEXT DEFAULT ''",
-            "next_step": "VARCHAR(200) DEFAULT ''",
-            "next_step_date": "DATE",
-            "reminded_on": "DATE",
-        },
-    )
-    if "profiles" in tables:
-        # ADD COLUMN can't carry UNIQUE on SQLite, so enforce it with an index.
-        # IF NOT EXISTS works on both SQLite and Postgres.
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "CREATE UNIQUE INDEX IF NOT EXISTS ix_profiles_google_sub "
-                    "ON profiles (google_sub)"
-                )
-            )
-
-
-def _add_missing_columns(table: str, tables: set[str], columns: dict[str, str]) -> None:
-    if table not in tables:
-        return
-    existing = {col["name"] for col in inspect(engine).get_columns(table)}
-    for name, ddl in columns.items():
-        if name not in existing:
-            with engine.begin() as conn:
-                conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
 
 
 def _preload_model():
@@ -122,11 +61,17 @@ def on_startup():
     print(f"[cors] allowed origins: {CORS_ORIGINS}")
     print(f"[cors] origin regex   : {CORS_ORIGIN_REGEX or '(none)'}")
 
+    # The schema itself is Alembic's job: `alembic upgrade head` runs before
+    # the server starts (backend/docker-entrypoint.sh).
     try:
-        _ensure_schema()
+        db = SessionLocal()
+        try:
+            print(f"[compliance] scraped jobs purged: {purge_scraped_jobs(db)}")
+        finally:
+            db.close()
     except Exception:
         # A database hiccup must not stop the service from booting.
-        logger.warning("Schema check failed; continuing", exc_info=True)
+        logger.warning("Scraped-job purge failed; continuing", exc_info=True)
 
     # Daemon thread: returns immediately, so the port binds right away.
     threading.Thread(target=_preload_model, daemon=True).start()
