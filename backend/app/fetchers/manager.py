@@ -53,7 +53,8 @@ async def fetch_and_store(
     # ── Deduplicate against existing DB jobs ──
     existing: dict[str, models.Job] = {}
     columns = (models.Job.title, models.Job.company, models.Job.deadline, models.Job.last_seen_at)
-    for db_job in db.query(models.Job).options(load_only(*columns)).all():
+    # Legacy rows (app/compliance.py) are hidden; a fresh licensed copy of the same job must be inserted.
+    for db_job in db.query(models.Job).options(load_only(*columns)).filter(models.Job.source != "legacy"):
         existing[_dedup_key(db_job.title, db_job.company)] = db_job
 
     # ── Insert new jobs ──

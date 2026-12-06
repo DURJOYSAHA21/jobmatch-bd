@@ -88,3 +88,39 @@ def test_new_jobs_record_their_source(seeded_client, db):
     from app import models
 
     assert {job.source for job in db.query(models.Job).all()} == {"seed"}
+
+
+def test_purge_keeps_jsearch_jobs_with_linkedin_apply_links(client, db):
+    """JSearch aggregates LinkedIn: its apply links are often linkedin.com. Those jobs are licensed."""
+    from app import models
+    from app.compliance import purge_scraped_jobs
+
+    job = models.Job(title="Dev", company="Acme", description="via JSearch", source="jsearch",
+                     source_url="https://www.linkedin.com/jobs/view/123")
+    db.add(job)
+    db.commit()
+    assert purge_scraped_jobs(db) == {"deleted": 0, "stripped": 0}
+    db.expire_all()
+    assert db.get(models.Job, job.id).description == "via JSearch"
+
+
+def test_fetch_inserts_a_job_even_if_a_legacy_copy_exists(client, db, monkeypatch):
+    """A hidden legacy row must not swallow a fresh, licensed copy of the same job."""
+    import asyncio
+
+    from app import models
+    from app.fetchers import manager
+
+    db.add(models.Job(title="Dev", company="Acme", description="", source="legacy",
+                      source_url="https://bd.linkedin.com/jobs/view/1"))
+    db.commit()
+
+    async def fake_jsearch():
+        return [{"title": "Dev", "company": "Acme", "description": "Python", "location": "Dhaka",
+                 "source_url": "https://example.com/apply", "deadline": None, "source": "jsearch"}]
+
+    monkeypatch.setattr(manager, "fetch_jsearch_jobs", fake_jsearch)
+    monkeypatch.setattr(manager, "notify_profiles_of_new_jobs", lambda db, jobs: {"emails_sent": 0})
+    result = asyncio.run(manager.fetch_and_store(db, source="jsearch"))
+    assert result["new_jobs_added"] == 1
+    assert db.query(models.Job).filter_by(source="jsearch").count() == 1

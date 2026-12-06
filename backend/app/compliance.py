@@ -20,7 +20,9 @@ def purge_scraped_jobs(db: Session) -> dict:
     scraped = (
         db.query(models.Job)
         .filter(or_(*[models.Job.source_url.contains(domain) for domain in SCRAPED_DOMAINS]))
-        .filter(models.Job.source != "legacy")
+        # Only rows from before jobs.source existed (migration 0002). JSearch
+        # jobs often have linkedin.com apply links and are licensed: keep them.
+        .filter(models.Job.source == "")
         .all()
     )
     if not scraped:
