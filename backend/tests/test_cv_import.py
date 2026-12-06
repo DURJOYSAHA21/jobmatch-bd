@@ -157,3 +157,25 @@ def test_chat_json_without_a_key_is_unavailable(monkeypatch):
 def test_profile_says_whether_ai_is_available(seeded_client, monkeypatch):
     p = make_profile(seeded_client)
     assert seeded_client.get(f"/profile/{p['id']}", headers=auth(p)).json()["ai_available"] is False
+
+
+def test_zip_bomb_docx_is_refused(seeded_client):
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", "<Types/>")
+        z.writestr("word/document.xml", "<w>" + "A" * 30_000_000 + "</w>")  # 30 MB that compresses to ~30 KB
+    p = make_profile(seeded_client)
+    res = upload(seeded_client, p, buf.getvalue())
+    assert res.status_code == 400
+    assert "unpacked" in res.json()["detail"]  # refused before python-docx inflates it
+
+
+def test_import_does_not_block_the_event_loop():
+    """pdfplumber, python-docx and the 30 s LLM call are blocking: the route must run in the thread pool."""
+    import inspect
+
+    from app.routers import cv
+
+    assert not inspect.iscoroutinefunction(cv.import_cv)

@@ -39,9 +39,18 @@ def extract_text(filename: str, data: bytes) -> str:
     return text
 
 
+MAX_DOCX_UNPACKED = 20 * 1024 * 1024  # a real CV is well under 1 MB unpacked
+
+
 def _docx_text(data: bytes) -> str:
+    import zipfile
+
     import docx
 
+    # python-docx unpacks every part into memory: refuse zip bombs first.
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        if sum(info.file_size for info in package.infolist()) > MAX_DOCX_UNPACKED:
+            raise ValueError("This file is too large once unpacked. Save it again from Word and retry.")
     document = docx.Document(io.BytesIO(data))
     lines = [p.text for p in document.paragraphs]
     for table in document.tables:
@@ -58,9 +67,13 @@ Shape:
  "start": "", "end": "", "text": "", "bullets": []}}]}}]}}
 
 Section types: {", ".join(DEFAULT_HEADINGS)}.
-- experience, education, projects, certifications: title, org, location, start, end, bullets.
-- summary and custom: text. skills: title (a group name, may be empty) and text (comma-separated skills).
+- experience and education: title, org, location, start, end, bullets.
+- projects: title, org (link or tech used), start, end, bullets.
+- certifications: title, org (issuer), end (date).
+- summary: text. custom: title, text, bullets.
+- skills: title (a group name, may be empty) and text (comma-separated skills).
 - languages: title (language) and text (level).
+Use only the fields listed for each type; put descriptions in bullets.
 
 Rules:
 - Copy the person's words. Never invent or improve facts, numbers, dates, employers or skills.

@@ -163,8 +163,10 @@ def _ai_calls_today(db: Session, kind: str, profile_id: int | None = None) -> in
     return query.count()
 
 
+# A plain def, not async: reading the file and the LLM call (up to 30 s)
+# block, so FastAPI runs this in its thread pool instead of the event loop.
 @router.post("/{profile_id}/import", response_model=ImportOut)
-async def import_cv(
+def import_cv(
     file: UploadFile,
     profile: models.Profile = Depends(require_profile_owner),
     db: Session = Depends(get_db),
@@ -175,7 +177,7 @@ async def import_cv(
     otherwise the text comes back in one section to split up by hand.
     """
     max_bytes = int(MAX_CV_MB * 1024 * 1024)
-    data = await file.read(max_bytes + 1)
+    data = file.file.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise HTTPException(status_code=413, detail=f"File is too large (max {MAX_CV_MB:g} MB)")
     try:

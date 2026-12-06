@@ -92,9 +92,17 @@ def cv_text(data: CVData, visible_only: bool = True, types: set[str] | None = No
 
 
 def sync_profile(profile, data: CVData) -> None:
-    """Copy the base CV into the profile fields the matcher reads."""
+    """
+    Copy the base CV into the profile fields the matcher reads. Every
+    visible section counts: an imported CV often sits in one "custom"
+    section until the user splits it, and it must still match jobs.
+    """
+    from app.nlp.cv_parser import guess_education
+    from app.nlp.extractor import extract_skills
+
     if data.header.name:
         profile.name = data.header.name[:200]
+    text = cv_text(data)
     visible = [s for s in data.sections if s.visible]
     skills = [
         skill.strip()
@@ -103,10 +111,14 @@ def sync_profile(profile, data: CVData) -> None:
         for skill in item.text.split(",")
         if skill.strip()
     ]
-    profile.skills = ", ".join(dict.fromkeys(skills))
-    education = next((i for s in visible if s.type == "education" for i in s.items), None)
-    profile.education = ", ".join(p for p in (education.title, education.org) if p)[:200] if education else ""
-    profile.experience = cv_text(data, types={"summary", "experience", "projects"})
+    # No skills section yet: the skills the taxonomy finds in the text.
+    profile.skills = ", ".join(dict.fromkeys(skills)) or ", ".join(sorted(extract_skills(text)))
+    education = next((i for s in visible if s.type == "education" for i in s.items if i.title or i.org), None)
+    if education:
+        profile.education = ", ".join(p for p in (education.title, education.org) if p)[:200]
+    else:
+        profile.education = (guess_education(text) or "")[:200]
+    profile.experience = text
 
 
 def blank_cv(profile) -> CVData:
@@ -114,7 +126,8 @@ def blank_cv(profile) -> CVData:
     return CVData(
         header=Header(name=profile.name or "", email=profile.email or "", location=profile.location or ""),
         sections=[
-            new_section("summary", [Item()]),
+            # The profile's experience text, so saving the blank CV keeps it.
+            new_section("summary", [Item(text=(profile.experience or "")[:5000])]),
             new_section("experience", [Item()]),
             new_section("education", [Item(title=profile.education or "")]),
             new_section("projects", []),

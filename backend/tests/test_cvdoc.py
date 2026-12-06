@@ -76,3 +76,31 @@ def test_raw_text_fallback():
     data = from_raw_text("Line one\nLine two")
     assert [s.type for s in data.sections] == ["custom"]
     assert data.sections[0].items[0].text == "Line one\nLine two"
+
+
+def test_raw_text_import_keeps_matching_working():
+    """The default import (one custom section) must still feed skills, education and experience."""
+    profile = models.Profile(skills="Excel", education="", experience="")
+    raw = "Asha Rahman\nBSc in Computer Science and Engineering\nBuilt REST APIs with Python, Django and React"
+    sync_profile(profile, from_raw_text(raw))
+    assert {"Python", "Django", "React"} <= set(profile.skills.split(", "))
+    assert profile.education.startswith("BSc")
+    assert "Built REST APIs" in profile.experience
+
+
+def test_every_visible_section_reaches_matching():
+    profile = models.Profile()
+    data = CVData.model_validate(sample())
+    data.sections.append(CVData.model_validate({"sections": [{"id": "c", "type": "certifications", "heading": "Certs",
+        "items": [{"title": "AWS Cloud Practitioner"}]}]}).sections[0])
+    sync_profile(profile, data)
+    assert "AWS Cloud Practitioner" in profile.experience
+
+
+def test_blank_cv_keeps_the_profiles_experience():
+    profile = models.Profile(name="Asha", skills="Python", experience="Two internships building Django APIs" + "x" * 6000)
+    data = blank_cv(profile)
+    summary = next(s for s in data.sections if s.type == "summary")
+    assert summary.items[0].text.startswith("Two internships")
+    sync_profile(profile, data)
+    assert "Two internships" in profile.experience

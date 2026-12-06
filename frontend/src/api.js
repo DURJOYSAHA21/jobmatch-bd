@@ -1,3 +1,4 @@
+import { errorMessage } from "./errors";
 import { filterQuery } from "./filters";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -16,8 +17,8 @@ async function send(path, options = {}) {
     ...options,
   });
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(detail.detail || `Request failed: ${res.status}`);
+    const body = await res.json().catch(() => ({}));
+    throw new Error(errorMessage(body, res.status));
   }
   return res;
 }

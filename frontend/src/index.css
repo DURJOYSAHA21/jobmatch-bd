@@ -244,9 +244,10 @@
 .cv-sheet ul { list-style: disc; padding-left: 1.1rem; margin-top: 0.15rem; }
 .cv-sheet li { margin-bottom: 0.1rem; }
 
+/* Printing: the app's header, tabs, form and footer carry print:hidden, so
+   only the preview is laid out (no blank space or pages around the CV). */
 @media print {
   @page { size: A4; margin: 12mm; }
-  body * { visibility: hidden; }
-  .cv-print, .cv-print * { visibility: visible; }
-  .cv-print { position: absolute; left: 0; top: 0; width: 100%; max-width: none; padding: 0; }
+  body { background: #fff; }
+  .cv-print { max-width: none; padding: 0; }
 }

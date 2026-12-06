@@ -202,7 +202,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* ── Top nav ── */}
-      <header className="border-b border-line px-4 sm:px-6 py-3 flex items-center justify-between animate-slide-down">
+      <header className="border-b border-line px-4 sm:px-6 py-3 flex items-center justify-between animate-slide-down print:hidden">
         <div className="flex items-center gap-4">
           <h1 className="text-lg font-semibold tracking-tight">
             <span className="text-amber">Job</span>Match BD
@@ -247,7 +247,7 @@ export default function App() {
       </header>
 
       {profile.is_anonymous && (
-        <div className="bg-amber/10 border-b border-amber/30 px-4 sm:px-6 py-2 text-xs text-ink flex flex-wrap items-center gap-2">
+        <div className="bg-amber/10 border-b border-amber/30 px-4 sm:px-6 py-2 text-xs text-ink flex flex-wrap items-center gap-2 print:hidden">
           <span>
             This profile is only saved in this browser. Create an account to keep it: profiles
             without an account will be removed after launch.
@@ -259,7 +259,7 @@ export default function App() {
       )}
 
       {/* Mobile tabs */}
-      <div className="sm:hidden flex border-b border-line">
+      <div className="sm:hidden flex border-b border-line print:hidden">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -283,10 +283,10 @@ export default function App() {
         {sidebarOpen && (
           <>
             <div
-              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 sm:hidden"
+              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 sm:hidden print:hidden"
               onClick={() => setSidebarOpen(false)}
             ></div>
-            <aside className="fixed right-0 top-0 h-full w-80 bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in">
+            <aside className="print:hidden fixed right-0 top-0 h-full w-80 bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in">
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-sm font-semibold text-ink">Your Profile</h2>
                 <button
@@ -428,7 +428,7 @@ export default function App() {
 
         {/* Main feed area */}
         <main
-          className={`flex-1 px-4 sm:px-6 lg:px-8 py-6 mx-auto w-full page-enter ${
+          className={`flex-1 px-4 sm:px-6 lg:px-8 py-6 mx-auto w-full page-enter print:p-0 ${
             tab === "cv" ? "max-w-7xl" : "max-w-4xl"
           }`}
         >

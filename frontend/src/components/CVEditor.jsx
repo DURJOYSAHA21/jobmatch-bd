@@ -217,7 +217,7 @@ function SavedEditor({ profileId, doc, onSaved }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3">
           <label className="text-xs text-muted" htmlFor="cv-template">
             Template
@@ -246,23 +246,29 @@ function SavedEditor({ profileId, doc, onSaved }) {
 
 function EditorLayout({ data, template, onChange }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-      <CVForm data={data} onChange={onChange} />
-      <div className="lg:sticky lg:top-4 overflow-auto border border-line rounded-card bg-white">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start print:block">
+      <div className="print:hidden">
+        <CVForm data={data} onChange={onChange} />
+      </div>
+      <div className="lg:sticky lg:top-4 overflow-auto border border-line rounded-card bg-white print:border-0 print:overflow-visible">
         <CVPreview data={data} template={template} />
       </div>
     </div>
   );
 }
 
-function Field({ label, value, onChange, multiline = false, placeholder = "" }) {
+// Same limits as backend/app/cvdoc.py, so a save can't fail on length.
+const SHORT = 300;
+const LONG = 5000;
+
+function Field({ label, value, onChange, multiline = false, placeholder = "", maxLength = SHORT }) {
   return (
     <label className="flex flex-col gap-1">
       <span className="text-[11px] text-muted">{label}</span>
       {multiline ? (
-        <textarea rows={3} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={input} />
+        <textarea rows={3} value={value} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={input} />
       ) : (
-        <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={input} />
+        <input value={value} maxLength={maxLength} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className={input} />
       )}
     </label>
   );
@@ -304,7 +310,8 @@ function CVForm({ data, onChange }) {
           label="Links (one per line)"
           multiline
           value={(header.links || []).join("\n")}
-          onChange={(v) => setHeader("links", v.split("\n").slice(0, 20))}
+          maxLength={20 * (SHORT + 1)}
+          onChange={(v) => setHeader("links", v.split("\n").slice(0, 20).map((l) => l.slice(0, SHORT)))}
         />
       </fieldset>
 
@@ -381,7 +388,14 @@ function CVForm({ data, onChange }) {
 }
 
 function ItemForm({ type, item, index, count, onChange, onMove, onRemove }) {
-  const fields = SECTION_TYPES[type].fields;
+  // The type's fields, plus any other field that has a value (an import may
+  // fill one), so everything the preview prints can also be edited.
+  const fields = [
+    ...SECTION_TYPES[type].fields,
+    ...Object.keys(FIELD_LABELS).filter(
+      (f) => !SECTION_TYPES[type].fields.includes(f) && (f === "bullets" ? item.bullets?.length : item[f]),
+    ),
+  ];
   const label = (field) => SPECIAL_LABELS[type]?.[field] ?? FIELD_LABELS[field];
   const set = (key, value) => onChange({ ...item, [key]: value });
   const bullets = item.bullets || [];
@@ -398,7 +412,9 @@ function ItemForm({ type, item, index, count, onChange, onMove, onRemove }) {
             <Field key={f} label={label(f)} value={item[f] || ""} onChange={(v) => set(f, v)} />
           ))}
       </div>
-      {fields.includes("text") && <Field label={label("text")} multiline value={item.text || ""} onChange={(v) => set("text", v)} />}
+      {fields.includes("text") && (
+        <Field label={label("text")} multiline maxLength={LONG} value={item.text || ""} onChange={(v) => set("text", v)} />
+      )}
       {fields.includes("bullets") && (
         <div className="flex flex-col gap-2">
           <span className="text-[11px] text-muted">{FIELD_LABELS.bullets}</span>
@@ -406,6 +422,7 @@ function ItemForm({ type, item, index, count, onChange, onMove, onRemove }) {
             <div key={bi} className="flex gap-2 items-start">
               <input
                 value={b}
+                maxLength={SHORT}
                 aria-label={`Bullet ${bi + 1}`}
                 onChange={(e) => set("bullets", replaceAt(bullets, bi, e.target.value))}
                 className={input}
