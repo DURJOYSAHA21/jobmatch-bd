@@ -2,25 +2,9 @@ import { useRef, useState } from "react";
 
 import { api } from "../api";
 import AccountPanel from "./AccountPanel";
+import LandingSections from "./LandingSections";
 import ThemeToggle from "./ThemeToggle";
 
-const FEATURES = [
-  {
-    icon: "🧠",
-    title: "Semantic Matching",
-    desc: "Goes beyond keywords — understands what your skills actually mean.",
-  },
-  {
-    icon: "📊",
-    title: "Skill Analysis",
-    desc: "Extracts and maps your skills against job requirements automatically.",
-  },
-  {
-    icon: "💡",
-    title: "Smart Explanations",
-    desc: "See exactly why each job matched — not just a percentage.",
-  },
-];
 
 export default function LandingPage({
   existingProfile = null, // set right after a Google sign-in created an empty profile
@@ -265,19 +249,19 @@ export default function LandingPage({
           {/* Headline */}
           <div className="animate-slide-up mb-10">
             <p className="text-xs font-mono text-amber tracking-widest uppercase mb-4">
-              NLP-Powered Job Discovery
+              Free · for job seekers in Bangladesh
             </p>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-ink leading-tight mb-4">
-              Find Jobs That
+              Tailor your CV to
               <br />
               <span className="bg-gradient-to-r from-amber to-teal bg-clip-text text-transparent animate-gradient">
-                Actually Match You
+                every job in one click
               </span>
             </h2>
             <p className="text-base text-muted max-w-lg mx-auto leading-relaxed">
               {existingProfile
                 ? `Welcome${existingProfile.name ? `, ${existingProfile.name}` : ""}! You're signed in as ${existingProfile.account_email || existingProfile.google_email}. Upload your CV to finish your profile.`
-                : "Create a free account, upload your CV, and our semantic engine will rank open positions against your real skills — not just keywords."}
+                : "Upload your CV, see which open jobs fit and why, then get a version of your CV for each job — without inventing anything."}
             </p>
           </div>
 
@@ -338,33 +322,10 @@ export default function LandingPage({
             </>
           )}
 
-          {/* Feature cards */}
-          <div
-            className="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger-children animate-slide-up"
-            style={{ animationDelay: "200ms" }}
-          >
-            {FEATURES.map((f) => (
-              <div
-                key={f.title}
-                className="glass-card rounded-card p-4 text-center animate-slide-up"
-              >
-                <span className="text-2xl mb-2 block">{f.icon}</span>
-                <p className="text-sm font-semibold text-ink mb-1">
-                  {f.title}
-                </p>
-                <p className="text-xs text-muted leading-relaxed">{f.desc}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="px-6 py-4 text-center">
-        <p className="text-xs text-muted/50 font-mono">
-          JobMatch BD · Semantic job matching for Bangladesh
-        </p>
-      </footer>
+      {!existingProfile && <LandingSections />}
     </div>
   );
 }

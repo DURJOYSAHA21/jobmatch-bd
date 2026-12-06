@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -79,6 +80,8 @@ Password = Field(min_length=10, max_length=128)
 class SignupIn(BaseModel):
     email: str = Field(max_length=320)
     password: str = Password
+    # The user confirms they are 18 or older (terms of use, design doc §13).
+    adult: Literal[True]
     # Optional: this browser's anonymous profile, kept if X-Profile-Token opens it.
     profile_id: int | None = None
 

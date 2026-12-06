@@ -728,3 +728,36 @@ jobs on our site; their terms were re-read on 2026-12-06 (Himalayas terms §113,
 ### Learned
 
 - Running the three feeds as one scheduled job keeps alert emails to one a day without changing the alert code.
+
+## Step 17: Landing page, privacy policy and terms, load test (2026-12-06)
+
+### Why
+
+Plan 6 of the launch (design doc §7.4, §7.5, §9, §13): a landing page that says what the product does with real
+numbers, the legal pages a public service needs, an 18+ check, and a way to measure capacity.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/routers/site.py` | `GET /stats` (open jobs, added in 7 days, companies, sources; cached 10 min); `GET /about` (operator, `CONTACT_EMAIL`, Bangladesh law, 18+) |
+| `backend/app/schemas.py` | Sign-up requires `adult: true` |
+| `backend/app/models.py`, migration 0007 | Indexes on `jobs.deadline` and `jobs.last_seen_at` (`jobs.source` already had one) |
+| `backend/loadtest/locustfile.py` | Locust: `/jobs`, `/stats`, `/match/{id}` with a test account's token |
+| `frontend/src/components/LandingSections.jsx`, `LandingPage.jsx` | New promise, live numbers, how it works, a labelled before/after example, sources with links, privacy in plain words, FAQ |
+| `frontend/src/components/LegalPage.jsx`, `main.jsx` | Privacy policy and terms at `#/privacy` and `#/terms` (hash links work on any static host) |
+| `frontend/src/components/SiteFooter.jsx` | Privacy, Terms, License and Source code on every screen (was SourceFooter) |
+| `frontend/src/components/AccountPanel.jsx`, `api.js` | "I am 18 or older and agree to the Terms and Privacy Policy" box; the same note under Google sign-in |
+| README, CONTEXT, AGENTS, `backend/.env.example` | Features, deployment choices, `CONTACT_EMAIL` |
+
+### Tested
+
+- `python -m pytest`: 343 passed. `npm test`: 32 passed. `npm run build` works.
+- New tests: stats count only open jobs and leave out samples, the 10-minute cache, `/about` reads the env var,
+  sign-up without the 18+ confirmation is refused. The new indexes are checked by the migration-matches-models test.
+- Not run: the load test (needs a staging copy and `pip install locust`), a visual check of the new pages.
+
+### Learned
+
+- The privacy policy has to follow the code: it lists every table that holds personal data and every provider, so
+  AGENTS.md now says to update it with them.

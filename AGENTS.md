@@ -57,17 +57,20 @@ backend/app/
   worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
                      (on Render, GitHub Actions calls POST /jobs/run-scheduled instead)
   migrate.py         start-up migrations; stamps the pre-Alembic Neon database as 0001
+  routers/site.py    public /stats (landing page numbers) and /about (operator details for the legal pages)
   notifications/     email digests; outbox.send_counted() for every email (daily cap)
   seed_data/         16 hand-written sample jobs
 backend/alembic/     schema migrations (alembic upgrade head)
 backend/tests/       pytest; conftest.py fakes the embedding model
 backend/scripts/     manual network checks (not tests; they call real APIs)
+backend/loadtest/    Locust script (design doc §9); run against staging only
 frontend/src/
   api.js             every backend call; adds the X-Profile-Token header
   App.jsx            profile restore from localStorage, Google sign-in, tabs
   deadline.js        "Closes in 3 days" labels (Asia/Dhaka dates)
   components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist,
-                     GoogleSignInButton, DeadlineBadge, SavedCV, CVEditor, TailorPanel
+                     GoogleSignInButton, DeadlineBadge, SavedCV, CVEditor, TailorPanel,
+                     LandingSections, LegalPage (#/privacy, #/terms), SiteFooter
 ```
 
 ## Rules
@@ -87,6 +90,8 @@ frontend/src/
   Plain login tokens are returned only by `/auth/google`, `/auth/verify`, `/auth/login` and `/auth/reset-password`.
 - **Send email with `outbox.send_counted()`**, never `send_email` directly, so the daily cap holds.
 - **Account answers must not reveal whether an email has an account** (login, forgot, resend). Sign-up's 409 is the one exception.
+- **Sign-up needs `adult: true`** (18 or older, terms of use). The privacy policy (`LegalPage.jsx`) describes what is
+  stored and who processes it: change it when you add data, a provider or a cookie.
 - **An unconfirmed sign-up is only a claim** (`accounts.release_unverified_claim`): never adopt it, never trust its password.
   Confirming needs the emailed link and the sign-up password.
 - **Job lists shown to users filter with `open_jobs_filter()`** (from

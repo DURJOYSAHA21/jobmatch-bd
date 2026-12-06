@@ -142,4 +142,6 @@ MAX_TOTAL_CV_MB = float(os.getenv("MAX_TOTAL_CV_MB", "300"))
 # Public address of the site. Outgoing requests name it in an honest
 # User-Agent, so a source can see who is calling and how to reach us.
 SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
+# Shown on the privacy policy and terms for questions and deletion requests. Env only: never in the repo.
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
 USER_AGENT = f"JobMatchBD/1.0 (+{SITE_URL}/about)"

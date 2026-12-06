@@ -116,10 +116,11 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch, Himalayas, Remote OK and admin-listed Greenhouse/Lever/Ashby boards, plus the 16 samples.
   The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 339 pytest tests plus 32 frontend tests, run by GitHub Actions with a frontend build.
+- **Tests:** 343 pytest tests plus 32 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
   Profiles from before accounts still open with their browser token and show a banner.
-- **License:** AGPL-3.0.
+- **License:** AGPL-3.0. Privacy policy and terms at `#/privacy` and `#/terms`; sign-up asks for 18 or older.
+- **Launch plan:** all six plans of the design doc are built (CHANGES.md steps 10 to 17). Not yet deployed.
 
 ## Known limitations
 
@@ -129,14 +130,17 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   thousands.
 - **Simple heuristics:** education and experience are keyword checks.
 - **Anonymous profiles:** removing the ones nobody turned into an account (design §7.1) waits for the launch date.
-- **Email depends on one Gmail account:** if Google suspends it, nobody can confirm a sign-up.
+- **Email depends on one free Brevo account** (300 a day) sending from a Gmail address: mail may land in spam, and
+  if the account is suspended nobody can confirm a sign-up. A domain of your own with DKIM is the upgrade.
+- **Render's free plan:** the API sleeps after 15 minutes (first request takes about a minute) and has 512 MB and
+  0.1 CPU, so the §9 target (200 users, p95 < 500 ms) is for the Oracle VM, not Render.
 - **Unverified emails:** alert emails aren't verified, so someone could
   enter another person's address. Add confirmation before relying on alerts.
 - **Narrow scope:** tech/CS jobs only.
 
 ## Possible next steps
 
-1. The plan in `docs/superpowers/specs/2026-12-06-product-launch-design.md`: accounts, CV editor, CV tailoring, more licensed sources, landing page.
+1. Run the load test against a staging copy and fix what it finds (`backend/loadtest/`).
 2. Email confirmation (double opt-in) and an unsubscribe link for alerts.
 3. Learn the weights from shortlist / not-interested feedback.
 4. Skill-gap view: the most-requested skills the user is missing across their top matches.

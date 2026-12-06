@@ -137,6 +137,16 @@ export default function AccountPanel({
               className={inputClass}
             />
           )}
+          {mode === "signup" && (
+            <label className="flex items-start gap-2 text-xs text-muted text-left">
+              <input type="checkbox" required className="mt-0.5" />
+              <span>
+                I am 18 or older and agree to the{" "}
+                <a href="#/terms" className="underline">Terms</a> and{" "}
+                <a href="#/privacy" className="underline">Privacy Policy</a>.
+              </span>
+            </label>
+          )}
           {(error || authError) && <p className="text-xs text-coral">{error || authError}</p>}
           <button type="submit" disabled={busy} className={primaryClass}>
             {busy
@@ -182,6 +192,10 @@ export default function AccountPanel({
         <div className="flex flex-col items-center gap-2 pt-3 border-t border-line">
           <p className="text-[11px] text-muted">or</p>
           <GoogleSignInButton onCredential={onGoogleCredential} />
+          <p className="text-[11px] text-muted text-center">
+            Continuing with Google means you are 18 or older and agree to the{" "}
+            <a href="#/terms" className="underline">Terms</a> and <a href="#/privacy" className="underline">Privacy Policy</a>.
+          </p>
         </div>
       )}
     </div>

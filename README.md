@@ -19,12 +19,18 @@ Oracle Cloud Always Free VM. See [DEPLOY.md](DEPLOY.md).
 
 ## Features
 
+- **CV editor:** import a PDF or Word CV (AI sorts it into sections if you agree) or start blank; edit with a
+  live preview, two templates, and print or save as PDF
+- **Tailor my CV for a job:** pick a job, paste one, or give a link; get a tailored copy with the match score
+  before and after, what changed, and the job's skills you don't list ("add only if true"). Facts are never
+  changed and no skill or number is invented (checked in code, not left to the AI)
+- **Accounts:** email and password with a confirmation email, or Google; delete the account any time
 - **CV upload:** extracts the text from a PDF CV and pulls out your skills
   automatically. The CV is saved to your profile (in the database), so you
   can download or remove it later, from any device you sign in on
 - **Ranked matches:** every job gets a 0–100 score from 5 weighted signals
 - **Explanations:** matched skills, missing skills, a one-line summary and a per-signal breakdown
-- **Live job data:** fetches current tech postings in Bangladesh (see [Data sources](#data-sources))
+- **Live job data:** licensed sources only: JSearch, Himalayas, Remote OK and company job boards (see [Data sources](#data-sources))
 - **Browse and search:** all jobs, searchable by title, company, location or skill
 - **Filters:** city, remote / hybrid / on-site, job type (full-time, part-time,
   contract, internship), years of experience, posting age and (on Matches)
@@ -151,7 +157,8 @@ pip install -r requirements-dev.txt   # no embedding model needed
 python -m pytest
 ```
 
-192 tests cover skill extraction, every scoring signal, the API flow, admin
+343 tests cover tailoring and its guards, reading job links safely, the licensed feeds, accounts, the CV editor,
+skill extraction, every scoring signal, the API flow, admin
 protection, profile privacy, Google sign-in, job deadlines, CV storage, JSearch
 parsing, the removal of scraped jobs, migrations, the worker schedule, job facts, filters, the application tracker and
 reminders, and insights (Google is
@@ -202,6 +209,8 @@ What was fixed and how it was tested is in [CHANGES.md](CHANGES.md).
 | `POST` | `/jobs/fetch?source=` | admin | Fetch new jobs now: `jsearch`, `himalayas`, `remoteok`, `boards`, `feeds` (the last three), or all |
 | `GET`/`POST`/`DELETE` | `/jobs/boards` | admin | Company job boards to fetch: `{"kind": "greenhouse"\|"lever"\|"ashby", "slug", "company"}` |
 | `POST` | `/cv/{id}/tailor` | owner | Tailor the base CV to `{job_id}`, `{text}` or `{url}` |
+| `GET` | `/stats` | public | Open jobs, added this week, companies, sources (cached 10 min) |
+| `GET` | `/about` | public | Operator, contact email (`CONTACT_EMAIL`), law, minimum age |
 | `DELETE` | `/jobs/clear` | admin | Remove all jobs |
 | `GET` | `/match/debug/self-check` | admin | Model and database diagnostics |
 
@@ -234,12 +243,14 @@ sends an honest `JobMatchBD/1.0` User-Agent.
 
 ## Deployment
 
-Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short, at zero cost:
-- **Server:** one Oracle Cloud Always Free Arm VM (2 OCPU, 12 GB) running `docker compose up -d --build`
-  with Caddy (HTTPS), the API, the worker and Postgres. Settings in `.env` (see `.env.example`).
-- **Frontend:** `frontend/` on Cloudflare Pages, with `VITE_API_URL` set to the API's DuckDNS address.
-- **Backups:** `deploy/backup.sh` nightly to Oracle Object Storage; `deploy/restore.sh` to restore.
-- **Uptime:** `.github/workflows/uptime.yml` pings the API every 30 minutes.
+Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. Two zero-cost setups:
+- **Now: Render + Neon + Brevo** (`render.yaml`): the API on Render's free plan, Postgres on Neon, email through
+  Brevo's HTTP API, scheduled fetches by `.github/workflows/scheduled.yml`.
+- **Later: one Oracle Cloud Always Free Arm VM** running `docker compose up -d --build` (Caddy, API, worker,
+  Postgres), with nightly backups (`deploy/backup.sh`), when Oracle has free capacity.
+- **Frontend:** `frontend/` on Cloudflare Pages, with `VITE_API_URL` set to the API's address.
+- **Uptime:** `.github/workflows/uptime.yml` checks the API every 6 hours.
+- **Load test:** `backend/loadtest/locustfile.py` (Locust), against a staging copy only.
 
 ## Known limitations
 

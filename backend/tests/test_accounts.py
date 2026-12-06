@@ -24,7 +24,8 @@ def link_token(inbox, kind):
 
 
 def signup(client, email="Asha@Example.com ", password=PASSWORD, headers=None, **extra):
-    return client.post("/auth/signup", json={"email": email, "password": password, **extra}, headers=headers or {})
+    body = {"email": email, "password": password, "adult": True, **extra}
+    return client.post("/auth/signup", json=body, headers=headers or {})
 
 
 def verified_account(client, inbox, email="asha@example.com"):

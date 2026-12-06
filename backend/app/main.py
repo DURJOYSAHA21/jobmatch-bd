@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
 from app.compliance import purge_scraped_jobs
 from app.database import SessionLocal
-from app.routers import account, auth, cv, insights, jobs, match, profile, shortlist
+from app.routers import account, auth, cv, insights, jobs, match, profile, shortlist, site
 
 logger = logging.getLogger("jobmatch")
 
@@ -34,6 +34,7 @@ app.include_router(jobs.router)
 app.include_router(match.router)
 app.include_router(shortlist.router)
 app.include_router(insights.router)
+app.include_router(site.router)
 
 
 def _preload_model():

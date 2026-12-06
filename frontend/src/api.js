@@ -60,7 +60,8 @@ export const api = {
   signup: (email, password, profileId = null) =>
     request("/auth/signup", {
       method: "POST",
-      body: JSON.stringify({ email, password, profile_id: profileId }),
+      // adult: the form's "I am 18 or older" box, required to submit.
+      body: JSON.stringify({ email, password, profile_id: profileId, adult: true }),
     }),
 
   // The password chosen at sign-up is needed too (proves it's the same person).
@@ -80,6 +81,10 @@ export const api = {
     loggedIn(
       request("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) }),
     ),
+
+  // Landing page numbers (cached 10 min on the server) and the operator details for the legal pages.
+  getStats: () => request("/stats"),
+  getAbout: () => request("/about"),
 
   // Structured CVs (backend/app/routers/cv.py).
   listCVs: (profileId) => request(`/cv/${profileId}/documents`),
