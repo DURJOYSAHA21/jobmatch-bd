@@ -553,3 +553,41 @@ Vercel's Hobby plan (non-commercial only) don't fit a product either.
     `restore.sh` now empties the schema first, and the drill was re-run in the runbook's order.
 - Postgres moved to 17, so dumps from a Postgres 17 Neon project restore. Backups are written to a private temp
   directory, never the repo, and are deleted even when the upload fails. `*.dump.gz` is git-ignored.
+
+## Step 12: Accounts: email and password, verification, reset, deletion (2026-12-06)
+
+### Why
+
+People need an account that works on any device, not a profile tied to one
+browser (design doc §7.1, plan `docs/superpowers/plans/2026-12-06-accounts.md`).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py`, `alembic/versions/0004_accounts.py` | `Profile.account_email`, `password_hash`, `email_verified_at`; tables `email_tokens`, `login_attempts`, `sent_emails` |
+| `backend/app/passwords.py` | scrypt hashing (stdlib); checking an unknown account costs the same as a wrong password |
+| `backend/app/accounts.py` | Email normalising, emailed link tokens (verify 24 h, reset 1 h, single use), login limits, daily clean-up |
+| `backend/app/routers/account.py` | `POST /auth/signup`, `/verify`, `/resend-verification`, `/login`, `/forgot-password`, `/reset-password` |
+| `backend/app/routers/auth.py` | Google sign-in opens the account with the same email; drops the password of an unconfirmed sign-up |
+| `backend/app/routers/profile.py` | `POST /profile` answers 410 (no new anonymous profiles); `DELETE /profile/{id}` with `confirm=DELETE` |
+| `backend/app/notifications/outbox.py` | Every email counted; digests stop at `EMAIL_DAILY_CAP` (400), account emails always go |
+| `backend/app/fetchers/manager.py` | Daily maintenance also runs the account clean-up |
+| `frontend/src/components/AccountPanel.jsx`, `authlinks.js`, `App.jsx`, `LandingPage.jsx`, `api.js` | Sign in / create account / forgot / new password; banner for anonymous profiles; delete account |
+
+### Tested
+
+- `python -m pytest`: 236 passed. `npm test`: 21 passed. `npm run build` works.
+- New tests failed first: sign-up → verify → login, email case, wrong vs unknown email give the same answer,
+  6th failure per email and 21st per IP get 429, tokens work once and expire, reset revokes every sign-in,
+  linking an anonymous profile (and not someone else's), Google joining accounts (pre-hijack guard),
+  deletion, clean-up, the daily email cap.
+- On the Docker stack (Postgres): sign-up, link from the API log, verify, login, reset (old token → 403), delete.
+
+### Learned
+
+- **Pre-account hijacking:** someone can sign up with your address before you do. They can't confirm it, but if a
+  later Google sign-in simply joined that account, their password would still open it. Google sign-in now drops
+  the password of an unconfirmed account.
+- A Python script that edits several files stops at the first failed assertion: the edits after it never happen.
+  Check every file's diff, not just the commit.

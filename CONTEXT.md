@@ -65,6 +65,9 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   interests, experience, location, access_token_hash, google_sub,
   google_email, created_at
 - `LoginToken`: profile_id, token_hash, created_at (one per signed-in browser)
+- Accounts on `Profile`: account_email (login, lowercased, unique), password_hash (scrypt), email_verified_at
+- `EmailToken`: profile_id, purpose (`verify` 24 h | `reset` 1 h), token_hash, expires_at; deleted when used
+- `LoginAttempt` (failed logins, for the limits) and `SentEmail` (the daily email cap)
 - `CVFile`: profile_id (one CV per profile), filename, size_bytes, content
   (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
@@ -79,7 +82,8 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 | spaCy `PhraseMatcher` + taxonomy, not a trained NER model | No model download, predictable, handles aliases | Only knows the ~55 listed skills |
 | `all-MiniLM-L6-v2` | Small (~80 MB), CPU-friendly, good enough for short texts | Runs on fastembed (ONNX Runtime): PyTorch peaked near 700 MB and crashed the 512 MB free plan |
 | Model loaded lazily in a background thread | The API should answer at once; loading the model takes seconds | The first match after a restart can be slow |
-| No user accounts; a secret token per profile | Zero-friction demo (no sign-up), but still private: only the creating browser can use a profile | Clearing browser storage loses the profile; no cross-device login |
+| Accounts are profiles with a login email, not a separate users table | Every ownership check (`require_profile_owner`) stays as it was | One profile per account |
+| Login limits and the email cap counted in Postgres | Both API workers share them | A few small tables to clean up daily |
 | Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
 | Alembic migrations, run by the api container on start | The coming accounts, CV and tailoring tables need real migrations; revision 0001 equals the old Neon schema, so that database upgrades in place | One more step when changing models (AGENTS.md) |
@@ -100,9 +104,9 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 - **Moving:** from Render + Neon + Vercel to one Oracle Cloud Always Free VM + Cloudflare Pages
   (DEPLOY.md). The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 204 pytest tests plus 18 frontend tests, run by GitHub Actions with a frontend build.
-- **Accounts:** optional Google sign-in (CHANGES.md step 7). Email/password accounts are next
-  (design doc `docs/superpowers/specs/2026-12-06-product-launch-design.md`).
+- **Tests:** 236 pytest tests plus 21 frontend tests, run by GitHub Actions with a frontend build.
+- **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
+  Profiles from before accounts still open with their browser token and show a banner.
 - **License:** AGPL-3.0.
 
 ## Known limitations
@@ -112,7 +116,8 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   in memory only). That's fine for ~100 jobs; precompute and store them for
   thousands.
 - **Simple heuristics:** education and experience are keyword checks.
-- **Accounts are Google-only:** no email/password sign-in.
+- **Anonymous profiles:** removing the ones nobody turned into an account (design §7.1) waits for the launch date.
+- **Email depends on one Gmail account:** if Google suspends it, nobody can confirm a sign-up.
 - **Unverified emails:** alert emails aren't verified, so someone could
   enter another person's address. Add confirmation before relying on alerts.
 - **Narrow scope:** tech/CS jobs only.

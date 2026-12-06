@@ -95,6 +95,8 @@ When everything works, delete the Neon project and the Render service.
 2. Turn on **2-Step Verification** (authenticator app or passkey, not SMS).
 3. <https://myaccount.google.com/apppasswords> → create an app password.
 4. In `.env`: `SMTP_USER` and `SMTP_FROM` = that address, `SMTP_PASSWORD` = the app password, then `docker compose up -d`.
+5. Check it: create an account on the site. The confirmation email must arrive. Without SMTP, sign-up can't be
+   finished (the link is only printed to `docker compose logs api`).
 
 Send only emails users asked for. If Google suspends the account, emails stop.
 The upgrade path is a domain plus a transactional email provider.
@@ -163,7 +165,7 @@ Database changes are Alembic migrations, applied by the API as it starts. See [C
 
 Server (`.env`, from `.env.example`): `API_DOMAIN`, `POSTGRES_PASSWORD`, `SITE_URL`, `CORS_ORIGINS`, `CONTACT_EMAIL`,
 `ADMIN_KEY`, `RAPIDAPI_KEY`, `JSEARCH_EVERY_HOURS`, `WORKER_TICK_SECONDS`, `JOB_MAX_AGE_DAYS`, `GOOGLE_CLIENT_ID`,
-`SMTP_*`, `MATCH_EMAIL_THRESHOLD`, `OCI_BACKUP_PAR_URL`.
+`SMTP_*`, `MATCH_EMAIL_THRESHOLD`, `EMAIL_DAILY_CAP`, `OCI_BACKUP_PAR_URL`.
 
 Website (Cloudflare Pages): `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_SOURCE_URL`.
 

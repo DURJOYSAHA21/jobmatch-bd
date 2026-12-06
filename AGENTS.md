@@ -39,15 +39,17 @@ backend/app/
   compliance.py      purge_scraped_jobs(): removes jobs from the old scrapers
   config.py          every env var (read once at import)
   security.py        require_admin, require_profile_owner, profile + login tokens
+  passwords.py       scrypt hash_password / verify_password
+  accounts.py        email normalising, emailed link tokens, login limits, daily clean-up
   google_auth.py     verify a Google ID token (google-auth)
   deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
-  models.py          Job, Profile, Shortlist, LoginToken, CVFile
+  models.py          Job, Profile, Shortlist, LoginToken, CVFile, EmailToken, LoginAttempt, SentEmail, FetchRun
   schemas.py         Pydantic request/response models
-  routers/           auth (Google sign-in), profile, jobs, match, shortlist
+  routers/           account (email/password), auth (Google sign-in), profile, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
   fetchers/          jsearch, manager (dedupe + insert + alerts, daily_maintenance)
   worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
-  notifications/     email digests for new matching jobs
+  notifications/     email digests; outbox.send_counted() for every email (daily cap)
   seed_data/         16 hand-written sample jobs
 backend/alembic/     schema migrations (alembic upgrade head)
 backend/tests/       pytest; conftest.py fakes the embedding model
@@ -73,8 +75,10 @@ frontend/src/
 - **A CV's bytes and text only leave through `GET /profile/{id}/cv`** (owner
   only). `CVFile.content` and `.text` are `deferred` so loading a profile
   doesn't load the PDF; keep it that way.
-- **Never return `access_token_hash`, `google_sub` or login token hashes.**
-  The plain token is returned only by `POST /profile` and `POST /auth/google`.
+- **Never return `access_token_hash`, `password_hash`, `google_sub` or any token hash.**
+  Plain login tokens are returned only by `/auth/google`, `/auth/verify`, `/auth/login` and `/auth/reset-password`.
+- **Send email with `outbox.send_counted()`**, never `send_email` directly, so the daily cap holds.
+- **Account answers must not reveal whether an email has an account** (login, forgot, resend). Sign-up's 409 is the one exception.
 - **Job lists shown to users filter with `open_jobs_filter()`** (from
   `app/deadlines.py`) so closed jobs never appear. The shortlist is the
   exception: it keeps closed jobs on purpose.
