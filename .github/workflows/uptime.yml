@@ -1,13 +1,14 @@
-# Checks every 30 minutes that the API answers. A failed run emails the
-# repository owner (GitHub's default for scheduled workflows), which is the
-# alarm for Oracle reclaiming the idle VM: rebuild it with DEPLOY.md.
+# Checks every 6 hours that the API answers. A failed run emails the
+# repository owner (GitHub's default for scheduled workflows). On Oracle it
+# is the alarm for a reclaimed VM (rebuild it with DEPLOY.md). Not more often:
+# on Render's free plan a frequent ping would only keep the service awake.
 # Set the repository variable API_URL (Settings → Secrets and variables →
 # Actions → Variables), e.g. https://jobmatch-bd.duckdns.org
 name: Uptime
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron: "0 */6 * * *"
   workflow_dispatch:
 
 jobs:
@@ -16,4 +17,5 @@ jobs:
     if: ${{ vars.API_URL != '' }}
     steps:
       - name: API health check
-        run: curl -fsS --retry 2 --retry-delay 20 --max-time 30 "${{ vars.API_URL }}/"
+        # max-time 90: a sleeping Render free service takes up to a minute to start.
+        run: curl -fsS --retry 2 --retry-delay 20 --max-time 90 "${{ vars.API_URL }}/"

@@ -1,8 +1,9 @@
 """
-Lightweight SMTP email sender for match alerts.
+Email sender: Brevo's HTTP API when BREVO_API_KEY is set, otherwise SMTP.
 
-Uses the standard library only. If SMTP_HOST is not configured,
-send_email() returns False and logs a skip message — the app still works.
+Render's free plan blocks outbound SMTP ports (25, 465, 587), so production
+on Render uses Brevo over HTTPS. With neither configured, send_email()
+returns False and logs the email (local development): the app still works.
 """
 
 from __future__ import annotations
@@ -11,7 +12,10 @@ import logging
 import smtplib
 from email.message import EmailMessage
 
+import httpx
+
 from app.config import (
+    BREVO_API_KEY,
     SMTP_FROM,
     SMTP_HOST,
     SMTP_PASSWORD,
@@ -23,8 +27,34 @@ from app.config import (
 logger = logging.getLogger(__name__)
 
 
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
+
 def email_configured() -> bool:
-    return bool(SMTP_HOST and SMTP_FROM)
+    return bool(SMTP_FROM and (BREVO_API_KEY or SMTP_HOST))
+
+
+def _send_brevo(to: str, subject: str, body: str) -> bool:
+    try:
+        res = httpx.post(
+            BREVO_URL,
+            headers={"api-key": BREVO_API_KEY, "accept": "application/json"},
+            json={
+                "sender": {"email": SMTP_FROM, "name": "JobMatch BD"},
+                "to": [{"email": to}],
+                "subject": subject,
+                "textContent": body,
+            },
+            timeout=30,
+        )
+    except httpx.HTTPError as exc:
+        logger.warning("Brevo send to %s failed: %s", to, exc)
+        return False
+    if res.status_code >= 300:
+        logger.warning("Brevo refused the email to %s: HTTP %s", to, res.status_code)
+        return False
+    logger.info("Sent email to %s via Brevo", to)
+    return True
 
 
 def send_email(to: str, subject: str, body: str) -> bool:
@@ -35,9 +65,12 @@ def send_email(to: str, subject: str, body: str) -> bool:
 
     if not email_configured():
         # Local development has no SMTP: print the email, so its links
-        # (verify, reset) can be opened. Production always sets SMTP_HOST.
+        # (verify, reset) can be opened. Production sets BREVO_API_KEY or SMTP_HOST.
         logger.warning("SMTP not configured, email not sent. To: %s | %s\n%s", to, subject, body)
         return False
+
+    if BREVO_API_KEY:
+        return _send_brevo(to, subject, body)
 
     msg = EmailMessage()
     msg["Subject"] = subject

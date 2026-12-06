@@ -52,6 +52,8 @@ backend/app/
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
   fetchers/          jsearch, manager (dedupe + insert + alerts, daily_maintenance)
   worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
+                     (on Render, GitHub Actions calls POST /jobs/run-scheduled instead)
+  migrate.py         start-up migrations; stamps the pre-Alembic Neon database as 0001
   notifications/     email digests; outbox.send_counted() for every email (daily cap)
   seed_data/         16 hand-written sample jobs
 backend/alembic/     schema migrations (alembic upgrade head)

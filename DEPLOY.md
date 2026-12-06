@@ -1,4 +1,42 @@
-# Deploy JobMatch BD (Oracle Cloud Always Free + Cloudflare Pages)
+# Deploy JobMatch BD
+
+Two ways, both free:
+
+- **[Render + Neon + Brevo](#r-render--neon--brevo-current)**: the current choice, used while Oracle has
+  no free Arm capacity in Mumbai. The API sleeps when idle and has 512 MB.
+- **Oracle Cloud Always Free** (sections 1 to 12): one VM with everything on it. Move there when an A1 instance can
+  be created; [Move the data from Neon](#5-move-the-data-from-neon-one-time) covers the move.
+
+## R. Render + Neon + Brevo (current)
+
+| Part | Where | Free plan limits |
+|---|---|---|
+| API | Render web service (`render.yaml`, Docker) | 512 MB, 0.1 CPU, sleeps after 15 min idle (first request then takes about a minute) |
+| Database | Neon Postgres | 0.5 GB (CV PDFs are stored here too) |
+| Fetches and daily maintenance | GitHub Actions `.github/workflows/scheduled.yml` every 6 h | Render's free plan has no background workers |
+| Email | Brevo HTTP API | 300 emails a day; the app caps itself at 200 + 80 for account emails. Render's free plan blocks SMTP |
+| Website | Cloudflare Pages (section 7) | |
+
+1. **Neon:** use the existing project, or create one in **AWS Asia Pacific (Singapore)**. Copy the connection string
+   (`postgresql://…?sslmode=require`). The API's start-up (`app/migrate.py`) adopts the old Neon schema by itself.
+2. **Brevo:** create a free account at <https://www.brevo.com> (read its terms first). **Senders, domains & dedicated
+   IPs → Senders → Add a sender** with the app's own Gmail address and confirm it from that inbox. **SMTP & API → API
+   keys → Generate** a key. A Gmail sender sent through Brevo can land in spam; a domain of your own with DKIM fixes
+   that later.
+3. **Render:** **New → Blueprint** → this repository. Fill in the values it asks for:
+   `DATABASE_URL` (Neon), `BREVO_API_KEY`, `SMTP_FROM` (the Brevo sender), `SITE_URL` and `CORS_ORIGINS`
+   (the Pages address, e.g. `https://jobmatch-bd.pages.dev`), `CONTACT_EMAIL`, `RAPIDAPI_KEY`, `GOOGLE_CLIENT_ID`.
+   `ADMIN_KEY` is generated: copy it from the service's **Environment** page.
+4. **GitHub:** repository **Settings → Secrets and variables → Actions**: variable `API_URL` = the Render address
+   (`https://jobmatch-bd-api.onrender.com`), secret `ADMIN_KEY` = the value from step 3. Then **Actions → Scheduled
+   jobs → Run workflow** once and check it is green.
+5. **Website:** section 7, with `VITE_API_URL` = the Render address.
+6. **Check:** create an account on the site; the confirmation email must arrive (Render logs show `Sent email … via
+   Brevo`, or the reason it failed).
+
+Don't add pings to keep the free service awake; the 6-hourly jobs and uptime check are the only scheduled calls.
+Backups: Neon keeps a short restore history only. Before risky changes, dump it with section 5's `pg_dump` command.
+
 
 Everything runs at zero cost:
 
@@ -178,6 +216,9 @@ Server (`.env`, from `.env.example`): `API_DOMAIN`, `POSTGRES_PASSWORD`, `SITE_U
 `ADMIN_KEY`, `RAPIDAPI_KEY`, `JSEARCH_EVERY_HOURS`, `WORKER_TICK_SECONDS`, `JOB_MAX_AGE_DAYS`, `GOOGLE_CLIENT_ID`,
 `SMTP_*`, `MATCH_EMAIL_THRESHOLD`, `EMAIL_DAILY_CAP`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`,
 `AI_IMPORTS_PER_DAY`, `AI_GLOBAL_DAILY_CAP`, `OCI_BACKUP_PAR_URL`.
+
+Render adds: `BREVO_API_KEY` (email over HTTPS), `WEB_CONCURRENCY=1`, `DATABASE_URL` (Neon); GitHub: variable
+`API_URL`, secret `ADMIN_KEY`.
 
 Website (Cloudflare Pages): `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_SOURCE_URL`.
 

@@ -86,6 +86,10 @@ SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "") or SMTP_USER
 SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
+# Brevo's HTTP email API (https://www.brevo.com). When set, email goes through
+# it instead of SMTP: Render's free plan blocks outbound SMTP ports. The
+# sender (SMTP_FROM) must be a sender verified in the Brevo account.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
 
 # Minimum overall match score (0-100) required to trigger an email alert.
 MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))

@@ -92,6 +92,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
 | Alembic migrations, run by the api container on start | The coming accounts, CV and tailoring tables need real migrations; revision 0001 equals the old Neon schema, so that database upgrades in place | One more step when changing models (AGENTS.md) |
 | Only official job APIs; scrapers removed | The product must follow every source's terms; LinkedIn and BDjobs forbid automated collection | Far fewer Bangladesh jobs until more licensed sources are added |
+| Render + Neon + Brevo for now, Oracle when it has capacity | Oracle refused every A1 request in Mumbai (out of capacity); the user needs $0 | Render sleeps, 512 MB, no SMTP and no free worker: Brevo's HTTP API and a GitHub Actions schedule fill the gaps |
 | One Oracle Always Free VM + Docker Compose, not Render | Render's 512 MB plan slept after 15 minutes; the VM has 2 OCPU / 12 GB at $0 | One machine; Oracle may reclaim it if idle 7 days, so backups and a rebuild runbook (DEPLOY.md) matter |
 | Worker schedule kept in `fetch_runs`, not memory | Restarts must not fetch early and spend the RapidAPI quota | One more table |
 | SQLite locally, Postgres in production | No setup to run locally | Small SQL differences possible; keep queries in SQLAlchemy |
@@ -105,10 +106,11 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 
 ## Current state (2026-12-06)
 
-- **Moving:** from Render + Neon + Vercel to one Oracle Cloud Always Free VM + Cloudflare Pages
-  (DEPLOY.md). The old live site was <https://jobmatch-bd.vercel.app>.
+- **Hosting:** Render (API, free) + Neon (Postgres) + Brevo (email) + Cloudflare Pages, because Oracle had no free
+  A1 capacity in Mumbai (2026-12-06). The Oracle VM setup stays ready for when capacity frees up (DEPLOY.md).
+  The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 270 pytest tests plus 25 frontend tests, run by GitHub Actions with a frontend build.
+- **Tests:** 282 pytest tests plus 28 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
   Profiles from before accounts still open with their browser token and show a banner.
 - **License:** AGPL-3.0.

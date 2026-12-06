@@ -627,3 +627,37 @@ People want to edit their CV section by section and print it, and matching shoul
 
 - Copying the base CV into the profile's existing fields made "matching uses the CV" a few lines, with no change to
   the matcher, alerts or insights.
+
+## Step 14: Deploy on Render's free plan, email through Brevo (2026-12-06)
+
+### Why
+
+Oracle refused every Always Free A1 instance in Mumbai ("Out of capacity", 2 OCPU and 1 OCPU). The owner needs $0,
+so the API goes back to Render's free plan. Render's free plan blocks outbound SMTP (ports 25, 465, 587, since
+September 2025), has no background workers, and its Postgres expires after 30 days.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/notifications/email_sender.py`, `config.py` | `BREVO_API_KEY`: email goes through Brevo's HTTP API over HTTPS; SMTP stays for Oracle |
+| `backend/app/routers/jobs.py` | `POST /jobs/run-scheduled` (admin): runs the worker's schedule (`worker.run_once`) |
+| `.github/workflows/scheduled.yml` | Calls it every 6 hours (the work itself is due every 24 h / 72 h) |
+| `.github/workflows/uptime.yml` | Every 6 hours instead of 30 min: a frequent ping would just keep the free service awake |
+| `backend/app/migrate.py`, `docker-entrypoint.sh` | Start-up migrations stamp the pre-Alembic Neon database as 0001, then upgrade |
+| `backend/Dockerfile` | Port from `PORT`, workers from `WEB_CONCURRENCY` (Render: 1 worker in 512 MB) |
+| `render.yaml` | Blueprint: Docker web service, free plan, Singapore |
+| DEPLOY, CONTEXT, AGENTS, both `.env.example` | Render + Neon + Brevo steps and limits |
+
+### Tested
+
+- `python -m pytest`: all pass. New tests failed first: Brevo request shape, Brevo error and timeout return False,
+  `run-scheduled` refuses visitors, runs what is due off the event loop and nothing the second time, start-up
+  migration adopts a pre-Alembic database and builds an empty one.
+- The start command expands to port 10000 / 1 worker with Render's variables and 8000 / 2 without.
+- Not run: a real Render deploy, a real Brevo email, the Docker image build (the PC was low on memory).
+
+### Learned
+
+- Free hosts restrict outbound SMTP. An HTTPS email API works anywhere.
+- Keeping the schedule in the database (`fetch_runs`) let a cron job replace the worker with one endpoint.

@@ -7,10 +7,11 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
-from app.deadlines import is_expired, open_jobs_filter, parse_date
+from app.deadlines import is_expired, open_jobs_filter, parse_date, utcnow
 from app.fetchers.manager import VALID_SOURCES, fetch_and_store
 from app.job_filters import JobFilters, filter_params, job_passes
 from app.security import require_admin
+from app.worker import run_once
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 logger = logging.getLogger("jobmatch")
@@ -105,6 +106,19 @@ def seed_jobs(db: Session = Depends(get_db)):
         "jobs_added": count,
         "notifications": notifications,
     }
+
+
+# A plain def: run_once calls asyncio.run, which can't run inside the event
+# loop, so FastAPI runs this in its thread pool.
+@router.post("/run-scheduled", dependencies=[Depends(require_admin)])
+def run_scheduled(db: Session = Depends(get_db)):
+    """
+    Admin only: run whatever the worker schedule says is due (fetches,
+    daily maintenance). Render's free plan has no background worker, so a
+    GitHub Actions schedule calls this. Calling it early does nothing: what
+    is due comes from the fetch_runs table, exactly as in app/worker.py.
+    """
+    return {"ran": run_once(db, utcnow())}
 
 
 @router.post("/fetch", dependencies=[Depends(require_admin)])

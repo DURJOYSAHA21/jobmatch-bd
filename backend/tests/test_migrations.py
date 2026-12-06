@@ -48,3 +48,29 @@ def test_database_from_before_alembic_upgrades(tmp_path):
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
         assert conn.exec_driver_sql("SELECT source FROM jobs").scalar_one() == ""
+
+
+def test_start_up_migration_adopts_a_database_from_before_alembic(tmp_path):
+    """On Render the container starts against the old Neon database directly (no restore.sh to stamp it)."""
+    from sqlalchemy import text
+
+    from app import migrate
+
+    cfg, url = _upgrade(tmp_path)
+    command.downgrade(cfg, "0001")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE alembic_version"))  # the Neon-era database: tables, no Alembic
+
+    migrate.run(url)
+    insp = inspect(create_engine(url))
+    assert set(insp.get_table_names()) - {"alembic_version"} == set(Base.metadata.tables)
+    migrate.run(url)  # the next start is a no-op
+
+
+def test_start_up_migration_builds_an_empty_database(tmp_path):
+    from app import migrate
+
+    url = f"sqlite:///{(tmp_path / 'new.db').as_posix()}"
+    migrate.run(url)
+    assert set(inspect(create_engine(url)).get_table_names()) - {"alembic_version"} == set(Base.metadata.tables)
