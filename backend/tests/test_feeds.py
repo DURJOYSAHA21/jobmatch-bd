@@ -166,3 +166,11 @@ def test_the_worker_schedules_the_new_sources(monkeypatch):
     names = list(worker._schedule())
     # One run for the three feeds, so users get at most one alert email for them a day.
     assert "feeds" in names and names[-1] == "maintenance"
+
+
+def test_himalayas_cursor_is_url_encoded(net):
+    routes, seen = net
+    routes["https://himalayas.app/jobs/api?limit=20"] = httpx.Response(200, json={"jobs": [], "nextCursor": "a b&c=1"})
+    routes["https://himalayas.app/jobs/api?limit=20&cursor=a%20b%26c%3D1"] = httpx.Response(200, json={"jobs": []})
+    run(feeds.fetch_himalayas_jobs())
+    assert seen[-1] == "https://himalayas.app/jobs/api?limit=20&cursor=a%20b%26c%3D1"

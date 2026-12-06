@@ -71,7 +71,7 @@ function Privacy({ contact }) {
 
       <H>Who else handles your data</H>
       <ul className="list-disc pl-5 space-y-1">
-        <li>Hosting: Render (the API), Neon (the database, Singapore) and Cloudflare (the website).</li>
+        <li>Hosting: Render (the API), Neon (the database) and Cloudflare (the website).</li>
         <li>Email: Brevo sends our emails, so it sees your email address and the email's content.</li>
         <li>Google, if you choose to sign in with Google.</li>
         <li>Groq, for AI features you agreed to (above).</li>

@@ -160,7 +160,10 @@ def fetch_job_text(url: str) -> str:
     """The job's text, at most MAX_CHARS. Raises JobTextError with a message for the user."""
     url = url.strip()
     _host_allowed(url)
-    text = _from_api(url)
+    try:
+        text = _from_api(url)
+    except (AttributeError, TypeError) as exc:  # the API answered with an unexpected shape
+        raise JobTextError(FAILED_MESSAGE) from exc
     if text is None:
         res = _get(url)
         kind = res.headers.get("content-type", "text/html")

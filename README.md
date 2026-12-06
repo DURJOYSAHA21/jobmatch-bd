@@ -157,7 +157,7 @@ pip install -r requirements-dev.txt   # no embedding model needed
 python -m pytest
 ```
 
-343 tests cover tailoring and its guards, reading job links safely, the licensed feeds, accounts, the CV editor,
+345 tests cover tailoring and its guards, reading job links safely, the licensed feeds, accounts, the CV editor,
 skill extraction, every scoring signal, the API flow, admin
 protection, profile privacy, Google sign-in, job deadlines, CV storage, JSearch
 parsing, the removal of scraped jobs, migrations, the worker schedule, job facts, filters, the application tracker and

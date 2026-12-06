@@ -124,3 +124,10 @@ def test_a_page_over_2_mb_is_refused(net):
     routes["https://careers.example/big"] = httpx.Response(200, text="a" * (2 * 1024 * 1024 + 10))
     with pytest.raises(jobtext.JobTextError):
         jobtext.fetch_job_text("https://careers.example/big")
+
+
+def test_an_unexpected_api_answer_is_a_readable_error(net):
+    _, routes, _ = net
+    routes["https://boards-api.greenhouse.io/v1/boards/acme/jobs/1"] = httpx.Response(200, json=["not", "a", "job"])
+    with pytest.raises(jobtext.JobTextError):
+        jobtext.fetch_job_text("https://boards.greenhouse.io/acme/jobs/1")

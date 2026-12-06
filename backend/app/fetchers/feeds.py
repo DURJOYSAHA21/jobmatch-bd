@@ -15,6 +15,7 @@ and only tech jobs (2+ skills from the taxonomy) are kept.
 import asyncio
 import html
 import logging
+from urllib.parse import quote
 
 import httpx
 
@@ -80,7 +81,7 @@ async def fetch_himalayas_jobs() -> list[dict]:
     jobs, cursor = [], None
     async with _client() as client:
         for _ in range(HIMALAYAS_PAGES):
-            url = f"{HIMALAYAS_URL}?limit=20" + (f"&cursor={cursor}" if cursor else "")
+            url = f"{HIMALAYAS_URL}?limit=20" + (f"&cursor={quote(str(cursor), safe='')}" if cursor else "")
             data = await _get_json(client, url)
             for item in data.get("jobs") or []:
                 limits = item.get("locationRestrictions") or []

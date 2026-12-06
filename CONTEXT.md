@@ -116,7 +116,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch, Himalayas, Remote OK and admin-listed Greenhouse/Lever/Ashby boards, plus the 16 samples.
   The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 343 pytest tests plus 32 frontend tests, run by GitHub Actions with a frontend build.
+- **Tests:** 345 pytest tests plus 32 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
   Profiles from before accounts still open with their browser token and show a banner.
 - **License:** AGPL-3.0. Privacy policy and terms at `#/privacy` and `#/terms`; sign-up asks for 18 or older.
