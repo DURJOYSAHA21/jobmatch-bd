@@ -3,6 +3,7 @@ from datetime import timedelta
 
 import pytest
 
+from app.notifications import outbox
 from app.deadlines import utcnow
 from app.job_filters import JobFilters, job_passes
 from app.notifications import alerts
@@ -135,7 +136,7 @@ def test_editing_the_profile_keeps_saved_filters(client):
 
 def test_alert_emails_only_include_jobs_that_pass_saved_filters(client, db, jobs, monkeypatch):
     sent = []
-    monkeypatch.setattr(alerts, "send_email", lambda to, subject, body: sent.append(body) or True)
+    monkeypatch.setattr(outbox, "send_email", lambda to, subject, body: sent.append(body) or True)
     monkeypatch.setattr(alerts, "MATCH_EMAIL_THRESHOLD", 0)
     profile = make_profile(client, email="me@example.com")
     client.put(f"/profile/{profile['id']}/filters", json={"work_mode": "remote"}, headers=auth(profile))
@@ -149,7 +150,7 @@ def test_alert_emails_only_include_jobs_that_pass_saved_filters(client, db, jobs
 
 def test_saved_minimum_score_raises_the_alert_bar(client, db, jobs, monkeypatch):
     sent = []
-    monkeypatch.setattr(alerts, "send_email", lambda to, subject, body: sent.append(body) or True)
+    monkeypatch.setattr(outbox, "send_email", lambda to, subject, body: sent.append(body) or True)
     monkeypatch.setattr(alerts, "MATCH_EMAIL_THRESHOLD", 0)
     profile = make_profile(client, email="me@example.com")
     client.put(f"/profile/{profile['id']}/filters", json={"min_score": 100}, headers=auth(profile))

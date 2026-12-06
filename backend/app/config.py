@@ -89,6 +89,8 @@ SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
 
 # Minimum overall match score (0-100) required to trigger an email alert.
 MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))
+# Gmail sends about 500 a day; alert and reminder digests stop at this many.
+EMAIL_DAILY_CAP = int(os.getenv("EMAIL_DAILY_CAP", "400"))
 
 # Secret for admin-only endpoints (DELETE /jobs/clear, /match/debug/self-check),
 # sent as the X-Admin-Key header. Empty = those endpoints are switched off.

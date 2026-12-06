@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta
 
 import pytest
 
+from app.notifications import outbox
 from app.notifications import reminders
 from conftest import make_profile, models
 
@@ -131,7 +132,7 @@ def test_no_reminders_for_closed_out_applications_or_twice_a_day():
 
 def test_reminder_email_goes_once_to_people_with_an_email(client, db, job_id, monkeypatch):
     sent = []
-    monkeypatch.setattr(reminders, "send_email", lambda to, subject, body: sent.append((to, body)) or True)
+    monkeypatch.setattr(outbox, "send_email", lambda to, subject, body: sent.append((to, body)) or True)
     with_email = make_profile(client, email="me@example.com")
     without = make_profile(client)
     for profile in (with_email, without):
@@ -151,14 +152,14 @@ def test_failed_email_is_retried_on_the_next_run(client, db, job_id, monkeypatch
     profile = make_profile(client, email="me@example.com")
     e = track(client, profile, job_id, "applied")
     client.patch(f"/shortlist/entry/{e['id']}", json={"next_step_date": TODAY.isoformat()}, headers=auth(profile))
-    monkeypatch.setattr(reminders, "send_email", lambda *a: False)
+    monkeypatch.setattr(outbox, "send_email", lambda *a: False)
     assert reminders.send_application_reminders(db, today=TODAY) == {"reminder_emails": 0}
-    monkeypatch.setattr(reminders, "send_email", lambda *a: True)
+    monkeypatch.setattr(outbox, "send_email", lambda *a: True)
     assert reminders.send_application_reminders(db, today=TODAY) == {"reminder_emails": 1}
 
 
 def test_changing_the_date_allows_a_new_reminder(client, db, job_id, monkeypatch):
-    monkeypatch.setattr(reminders, "send_email", lambda *a: True)
+    monkeypatch.setattr(outbox, "send_email", lambda *a: True)
     profile = make_profile(client, email="me@example.com")
     e = track(client, profile, job_id, "applied")
     url = f"/shortlist/entry/{e['id']}"

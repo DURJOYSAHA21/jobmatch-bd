@@ -13,7 +13,7 @@ from app.config import MATCH_EMAIL_THRESHOLD
 from app.deadlines import is_expired
 from app.job_filters import JobFilters, job_passes
 from app.nlp.matcher import compute_match
-from app.notifications.email_sender import send_email
+from app.notifications.outbox import send_counted
 
 logger = logging.getLogger(__name__)
 
@@ -62,13 +62,13 @@ def notify_profiles_of_new_jobs(db: Session, new_jobs: list[models.Job]) -> dict
             continue
 
         matches.sort(key=lambda pair: pair[1].overall_score, reverse=True)
-        if _send_match_digest(profile, matches):
+        if _send_match_digest(db, profile, matches):
             emails_sent += 1
 
     return {"emails_sent": emails_sent, "profiles_checked": len(profiles)}
 
 
-def _send_match_digest(profile: models.Profile, matches: list) -> bool:
+def _send_match_digest(db: Session, profile: models.Profile, matches: list) -> bool:
     name = (profile.name or "there").strip() or "there"
     lines = [
         f"Hi {name},",
@@ -103,4 +103,4 @@ def _send_match_digest(profile: models.Profile, matches: list) -> bool:
         f"JobMatch BD: {len(matches)} new matching job"
         f"{'' if len(matches) == 1 else 's'}"
     )
-    return send_email(profile.email, subject, "\n".join(lines))
+    return send_counted(db, profile.email, subject, "\n".join(lines), kind="digest")
