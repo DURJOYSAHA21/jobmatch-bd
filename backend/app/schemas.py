@@ -1,6 +1,9 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app import llm as _llm
 
 from app.job_filters import JobFilters
 
@@ -33,6 +36,13 @@ class ProfileOut(ProfileCreate):
     # Set when the profile is linked to a Google account (read-only: not in
     # ProfileCreate, so PUT /profile can't change it).
     google_email: str = ""
+    # The login email of an email/password account ("" for none).
+    account_email: str | None = ""
+    # True for a profile from before accounts: the frontend asks to create one.
+    is_anonymous: bool = False
+    # AI features: whether this server has them, and when the user agreed.
+    ai_available: bool = Field(default_factory=lambda: _llm.available())
+    ai_consent_at: datetime | None = None
     # Change with PUT /profile/{id}/filters.
     job_filters: JobFilters = JobFilters()
 
@@ -62,6 +72,46 @@ class GoogleLoginOut(ProfileCreatedOut):
     is_new: bool
 
 
+# ---------- Email/password accounts (routers/account.py) ----------
+
+Password = Field(min_length=10, max_length=128)
+
+
+class SignupIn(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Password
+    # The user confirms they are 18 or older (terms of use, design doc §13).
+    adult: Literal[True]
+    # Optional: this browser's anonymous profile, kept if X-Profile-Token opens it.
+    profile_id: int | None = None
+
+
+class LoginIn(BaseModel):
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=128)
+
+
+class EmailIn(BaseModel):
+    email: str = Field(max_length=320)
+
+
+class TokenIn(BaseModel):
+    token: str = Field(max_length=200)
+
+
+class VerifyIn(TokenIn):
+    # The password chosen at sign-up (see routers/account.py verify_email).
+    password: str = Field(max_length=128)
+
+
+class ResetPasswordIn(TokenIn):
+    password: str = Password
+
+
+class DeleteAccountIn(BaseModel):
+    confirm: str
+
+
 class CVParseOut(BaseModel):
     raw_text_preview: str
     skills: list[str]
@@ -78,6 +128,9 @@ class JobOut(BaseModel):
     description: str
     location: str
     source_url: str
+    source: str = ""
+    apply_url: str = ""
+    source_attribution_url: str = ""
     created_at: datetime
     deadline: date | None = None
     # Best guesses from the text (app/job_facts.py); None = the posting doesn't say.

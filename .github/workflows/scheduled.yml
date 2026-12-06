@@ -1,0 +1,25 @@
+# Render's free plan has no background worker, so this runs the worker's
+# schedule (app/worker.py) through POST /jobs/run-scheduled. Calling it more
+# often than jobs are due does nothing: what is due is kept in fetch_runs.
+# Needs the repository variable API_URL and the secret ADMIN_KEY (the same
+# value as the API's ADMIN_KEY). On Oracle the worker container does this:
+# leave API_URL or ADMIN_KEY unset there, or delete this file.
+name: Scheduled jobs
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    if: ${{ vars.API_URL != '' }}
+    steps:
+      - name: Run what is due (fetches, daily maintenance)
+        env:
+          ADMIN_KEY: ${{ secrets.ADMIN_KEY }}
+        run: >
+          curl -fsS --retry 2 --retry-delay 60 --max-time 900
+          -X POST -H "X-Admin-Key: $ADMIN_KEY"
+          "${{ vars.API_URL }}/jobs/run-scheduled"

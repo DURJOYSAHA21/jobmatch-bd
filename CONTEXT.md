@@ -59,16 +59,24 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 ```
 
 **Data model** (`backend/app/models.py`):
-- `Job`: title, company, description, location, source_url, source (`jsearch` | `seed` | `legacy`), created_at,
+- `Job`: title, company, description, location, source_url, apply_url, source_attribution_url, source (`jsearch` |
+  `himalayas` | `remoteok` | `greenhouse:<slug>` | `lever:<slug>` | `ashby:<slug>` | `seed` | `legacy`), created_at,
   deadline (nullable), last_seen_at (last fetch that still listed it)
 - `Profile`: name, email (alerts opt-in), education, skills (comma text),
   interests, experience, location, access_token_hash, google_sub,
   google_email, created_at
 - `LoginToken`: profile_id, token_hash, created_at (one per signed-in browser)
+- Accounts on `Profile`: account_email (login, lowercased, unique), password_hash (scrypt), email_verified_at
+- `EmailToken`: profile_id, purpose (`verify` 24 h | `reset` 1 h), token_hash, expires_at; deleted when used
+- `LoginAttempt` (failed logins, for the limits) and `SentEmail` (the daily email cap)
+- `CVDocument`: profile_id, title, kind (`base` | `tailored`), template, data (JSON, `app/cvdoc.py`), job_id, job_snapshot
+- `AIUsage`: profile_id, kind (`import` | `tailor`): the daily AI quotas; `Profile.ai_consent_at`
+- A tailored `CVDocument` keeps its job's text in `job_snapshot`; deleting the job sets `job_id` to NULL
 - `CVFile`: profile_id (one CV per profile), filename, size_bytes, content
   (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
 - `FetchRun`: source, started_at, finished_at, result, error (the worker's schedule and log)
+- `CompanyBoard`: kind (`greenhouse` | `lever` | `ashby`), slug, company: company boards the feeds run fetches
 
 ## Key decisions and why
 
@@ -79,11 +87,17 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 | spaCy `PhraseMatcher` + taxonomy, not a trained NER model | No model download, predictable, handles aliases | Only knows the ~55 listed skills |
 | `all-MiniLM-L6-v2` | Small (~80 MB), CPU-friendly, good enough for short texts | Runs on fastembed (ONNX Runtime): PyTorch peaked near 700 MB and crashed the 512 MB free plan |
 | Model loaded lazily in a background thread | The API should answer at once; loading the model takes seconds | The first match after a restart can be slow |
-| No user accounts; a secret token per profile | Zero-friction demo (no sign-up), but still private: only the creating browser can use a profile | Clearing browser storage loses the profile; no cross-device login |
+| Accounts are profiles with a login email, not a separate users table | Every ownership check (`require_profile_owner`) stays as it was | One profile per account |
+| Login limits and the email cap counted in Postgres | Both API workers share them | A few small tables to clean up daily |
+| The base CV is copied into the profile's fields on save | Matching, alerts and insights use the CV unchanged | Sections other than summary, experience, projects, education and skills don't reach matching |
+| AI only with a key, the user's consent and quota; otherwise raw text | The product works with AI off; no CV leaves without agreement | Import without AI means splitting text by hand |
+| Tailoring: the model proposes wording only; code copies facts and rejects new skills or numbers | A tailored CV must never claim what the person didn't write | A good rewrite that adds a true number is rejected; the user can add it by hand |
+| Job links read only through official job-board APIs or sites whose robots.txt allows us | Follow every site's terms; LinkedIn, Indeed, BDjobs and others are blocked outright | Users paste the text for many sites |
 | Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
 | Alembic migrations, run by the api container on start | The coming accounts, CV and tailoring tables need real migrations; revision 0001 equals the old Neon schema, so that database upgrades in place | One more step when changing models (AGENTS.md) |
 | Only official job APIs; scrapers removed | The product must follow every source's terms; LinkedIn and BDjobs forbid automated collection | Far fewer Bangladesh jobs until more licensed sources are added |
+| Render + Neon + Brevo for now, Oracle when it has capacity | Oracle refused every A1 request in Mumbai (out of capacity); the user needs $0 | Render sleeps, 512 MB, no SMTP and no free worker: Brevo's HTTP API and a GitHub Actions schedule fill the gaps |
 | One Oracle Always Free VM + Docker Compose, not Render | Render's 512 MB plan slept after 15 minutes; the VM has 2 OCPU / 12 GB at $0 | One machine; Oracle may reclaim it if idle 7 days, so backups and a rebuild runbook (DEPLOY.md) matter |
 | Worker schedule kept in `fetch_runs`, not memory | Restarts must not fetch early and spend the RapidAPI quota | One more table |
 | SQLite locally, Postgres in production | No setup to run locally | Small SQL differences possible; keep queries in SQLAlchemy |
@@ -97,29 +111,36 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 
 ## Current state (2026-12-06)
 
-- **Moving:** from Render + Neon + Vercel to one Oracle Cloud Always Free VM + Cloudflare Pages
-  (DEPLOY.md). The old live site was <https://jobmatch-bd.vercel.app>.
-- **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 204 pytest tests plus 18 frontend tests, run by GitHub Actions with a frontend build.
-- **Accounts:** optional Google sign-in (CHANGES.md step 7). Email/password accounts are next
-  (design doc `docs/superpowers/specs/2026-12-06-product-launch-design.md`).
-- **License:** AGPL-3.0.
+- **Hosting:** Render (API, free) + Neon (Postgres) + Brevo (email) + Cloudflare Pages, because Oracle had no free
+  A1 capacity in Mumbai (2026-12-06). The Oracle VM setup stays ready for when capacity frees up (DEPLOY.md).
+  The old live site was <https://jobmatch-bd.vercel.app>.
+- **Jobs:** JSearch, Himalayas, Remote OK and admin-listed Greenhouse/Lever/Ashby boards, plus the 16 samples.
+  The LinkedIn and BDjobs scrapers are gone.
+- **Tests:** 345 pytest tests plus 32 frontend tests, run by GitHub Actions with a frontend build.
+- **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
+  Profiles from before accounts still open with their browser token and show a banner.
+- **License:** AGPL-3.0. Privacy policy and terms at `#/privacy` and `#/terms`; sign-up asks for 18 or older.
+- **Launch plan:** all six plans of the design doc are built (CHANGES.md steps 10 to 17). Not yet deployed.
 
 ## Known limitations
 
-- **Few sources:** only JSearch's free quota (about 200 requests a month) is live.
+- **Few Bangladesh-based jobs:** the licensed feeds are mostly remote jobs; JSearch's free quota is about 200 requests a month.
 - **Performance:** embeddings are recomputed for every match request (cached
   in memory only). That's fine for ~100 jobs; precompute and store them for
   thousands.
 - **Simple heuristics:** education and experience are keyword checks.
-- **Accounts are Google-only:** no email/password sign-in.
+- **Anonymous profiles:** removing the ones nobody turned into an account (design §7.1) waits for the launch date.
+- **Email depends on one free Brevo account** (300 a day) sending from a Gmail address: mail may land in spam, and
+  if the account is suspended nobody can confirm a sign-up. A domain of your own with DKIM is the upgrade.
+- **Render's free plan:** the API sleeps after 15 minutes (first request takes about a minute) and has 512 MB and
+  0.1 CPU, so the §9 target (200 users, p95 < 500 ms) is for the Oracle VM, not Render.
 - **Unverified emails:** alert emails aren't verified, so someone could
   enter another person's address. Add confirmation before relying on alerts.
 - **Narrow scope:** tech/CS jobs only.
 
 ## Possible next steps
 
-1. The plan in `docs/superpowers/specs/2026-12-06-product-launch-design.md`: accounts, CV editor, CV tailoring, more licensed sources, landing page.
+1. Run the load test against a staging copy and fix what it finds (`backend/loadtest/`).
 2. Email confirmation (double opt-in) and an unsubscribe link for alerts.
 3. Learn the weights from shortlist / not-interested feedback.
 4. Skill-gap view: the most-requested skills the user is missing across their top matches.

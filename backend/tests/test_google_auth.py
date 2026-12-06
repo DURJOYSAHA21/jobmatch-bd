@@ -8,7 +8,7 @@ import pytest
 
 from app import google_auth
 from app.routers import auth as auth_router
-from conftest import make_profile, models
+from conftest import make_anonymous_profile, make_profile, models
 
 
 def fake_verify(credential: str) -> dict:
@@ -70,7 +70,7 @@ def test_sign_out_only_signs_out_that_device(client):
 
 
 def test_sign_in_keeps_this_browsers_existing_profile(seeded_client):
-    anon = make_profile(seeded_client, name="Anon", skills="Python, SQL")
+    anon = make_anonymous_profile(name="Anon", skills="Python, SQL")
     data = sign_in(seeded_client, headers=token(anon), profile_id=anon["id"]).json()
     assert data["id"] == anon["id"]
     assert data["is_new"] is False
@@ -171,3 +171,41 @@ def test_verifier_refuses_when_not_configured(monkeypatch):
     monkeypatch.setattr(google_auth, "GOOGLE_CLIENT_ID", "")
     with pytest.raises(google_auth.GoogleAuthError):
         google_auth.verify_google_credential("x")
+
+
+# ---------- Google and email/password accounts ----------
+
+from test_accounts import PASSWORD, inbox, link_token, login, signup, verified_account  # noqa: E402,F401
+
+
+def test_google_with_a_verified_accounts_email_opens_that_account(client, inbox):
+    account = verified_account(client, inbox, email="gina@gmail.com")
+    data = sign_in(client, email="Gina@Gmail.com").json()
+    assert data["id"] == account["id"] and data["is_new"] is False
+    assert login(client, email="gina@gmail.com").status_code == 200  # password still works
+
+
+def test_google_releases_an_unconfirmed_signup_of_its_email(client, inbox):
+    # Someone signed up with Gina's address but could never confirm it.
+    assert signup(client, email="gina@gmail.com").status_code == 201
+    data = sign_in(client, email="gina@gmail.com").json()
+    assert data["account_email"] == "gina@gmail.com" and data["is_new"] is True
+    assert login(client, email="gina@gmail.com").status_code == 401  # their password opens nothing
+
+
+def test_google_never_adopts_a_squatted_anonymous_profile(seeded_client, inbox, db):
+    attacker = make_anonymous_profile(name="Attacker", skills="Rust")
+    signup(seeded_client, email="gina@gmail.com", profile_id=attacker["id"], headers=token(attacker))
+    victim = sign_in(seeded_client, email="gina@gmail.com").json()
+    assert victim["id"] != attacker["id"] and victim["skills"] == ""
+    # The attacker's browser token still opens only their own profile, not Gina's.
+    assert seeded_client.get(f"/profile/{victim['id']}", headers=token(attacker)).status_code == 403
+    db.expire_all()
+    assert db.get(models.Profile, attacker["id"]).account_email is None
+
+
+def test_new_google_profile_gets_the_account_email(client, inbox):
+    data = sign_in(client, email="New@Gmail.com").json()
+    assert data["account_email"] == "new@gmail.com" and data["is_anonymous"] is False
+    # Sign-up with the same email now says it's taken.
+    assert signup(client, email="new@gmail.com").status_code == 409

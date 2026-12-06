@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.deadlines import BD_TZ, today_bd
-from app.notifications.email_sender import send_email
+from app.notifications.outbox import send_counted
 
 FOLLOW_UP_DAYS = 14
 _FINISHED = {"not_interested", "rejected"}
@@ -59,7 +59,7 @@ def send_application_reminders(db: Session, today: date | None = None) -> dict:
     sent = 0
     for items in due.values():
         profile = items[0][0].profile
-        if _send(profile, items):
+        if _send(db, profile, items):
             sent += 1
             for entry, _ in items:
                 entry.reminded_on = today
@@ -67,7 +67,7 @@ def send_application_reminders(db: Session, today: date | None = None) -> dict:
     return {"reminder_emails": sent}
 
 
-def _send(profile: models.Profile, items: list) -> bool:
+def _send(db: Session, profile: models.Profile, items: list) -> bool:
     name = (profile.name or "").strip() or "there"
     lines = [f"Hi {name},", "", "A quick reminder about your job applications:", ""]
     for entry, reason in items:
@@ -82,4 +82,4 @@ def _send(profile: models.Profile, items: list) -> bool:
     lines += ["Update them in JobMatch BD → Applications.", "", "— JobMatch BD"]
     count = len(items)
     subject = f"JobMatch BD: {count} application reminder{'' if count == 1 else 's'}"
-    return send_email(profile.email, subject, "\n".join(lines))
+    return send_counted(db, profile.email, subject, "\n".join(lines), kind="digest")

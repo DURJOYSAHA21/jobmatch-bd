@@ -1,32 +1,19 @@
 import { useRef, useState } from "react";
 
 import { api } from "../api";
-import GoogleSignInButton from "./GoogleSignInButton";
+import AccountPanel from "./AccountPanel";
+import LandingSections from "./LandingSections";
 import ThemeToggle from "./ThemeToggle";
 
-const FEATURES = [
-  {
-    icon: "🧠",
-    title: "Semantic Matching",
-    desc: "Goes beyond keywords — understands what your skills actually mean.",
-  },
-  {
-    icon: "📊",
-    title: "Skill Analysis",
-    desc: "Extracts and maps your skills against job requirements automatically.",
-  },
-  {
-    icon: "💡",
-    title: "Smart Explanations",
-    desc: "See exactly why each job matched — not just a percentage.",
-  },
-];
 
 export default function LandingPage({
   existingProfile = null, // set right after a Google sign-in created an empty profile
   onProfileReady,
   onManualEntry,
   onGoogleCredential,
+  onLoggedIn,
+  resetToken = null, // opened from a password-reset email
+  verifyToken = null, // opened from a sign-up confirmation email
   onSignOut,
   authError,
 }) {
@@ -53,20 +40,10 @@ export default function LandingPage({
     setUploading(true);
 
     try {
-      // Step 1: Create a blank profile (unless signed in with Google already)
-      setUploadPhase("creating");
-      const profile =
-        existingProfile ??
-        (await api.createProfile({
-          name: "",
-          education: "",
-          skills: "",
-          interests: "",
-          experience: "",
-          location: "",
-        }));
+      // The upload zone only shows once signed in (existingProfile is set).
+      const profile = existingProfile;
 
-      // Step 2: Upload CV to that profile
+      // Upload the CV to that profile
       setUploadPhase("parsing");
       const result = await api.uploadCV(profile.id, file);
 
@@ -236,29 +213,29 @@ export default function LandingPage({
           </h1>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
-          {existingProfile ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="text-xs text-muted hover:text-ink transition-colors"
-            >
-              Sign out
-            </button>
-          ) : (
-            <GoogleSignInButton onCredential={onGoogleCredential} />
+          {existingProfile && (
+            <>
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="text-xs text-muted hover:text-ink transition-colors"
+              >
+                Sign out
+              </button>
+              <button
+                type="button"
+                onClick={onManualEntry}
+                className="text-xs text-muted hover:text-ink font-medium py-1.5 px-3 rounded-card border border-line hover:border-ink transition-colors"
+              >
+                Build profile manually
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={onManualEntry}
-            className="text-xs text-muted hover:text-ink font-medium py-1.5 px-3 rounded-card border border-line hover:border-ink transition-colors"
-          >
-            Build profile manually
-          </button>
           <ThemeToggle />
         </div>
       </header>
 
-      {authError && (
+      {authError && existingProfile && (
         <p className="text-sm text-coral text-center px-6 animate-fade-in">{authError}</p>
       )}
 
@@ -272,22 +249,35 @@ export default function LandingPage({
           {/* Headline */}
           <div className="animate-slide-up mb-10">
             <p className="text-xs font-mono text-amber tracking-widest uppercase mb-4">
-              NLP-Powered Job Discovery
+              Free · for job seekers in Bangladesh
             </p>
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold text-ink leading-tight mb-4">
-              Find Jobs That
+              Tailor your CV to
               <br />
               <span className="bg-gradient-to-r from-amber to-teal bg-clip-text text-transparent animate-gradient">
-                Actually Match You
+                every job in one click
               </span>
             </h2>
             <p className="text-base text-muted max-w-lg mx-auto leading-relaxed">
               {existingProfile
-                ? `Welcome${existingProfile.name ? `, ${existingProfile.name}` : ""}! You're signed in as ${existingProfile.google_email}. Upload your CV to finish your profile.`
-                : "Upload your CV and our semantic engine will rank open positions against your real skills — not just keywords."}
+                ? `Welcome${existingProfile.name ? `, ${existingProfile.name}` : ""}! You're signed in as ${existingProfile.account_email || existingProfile.google_email}. Upload your CV to finish your profile.`
+                : "Upload your CV, see which open jobs fit and why, then get a version of your CV for each job — without inventing anything."}
             </p>
           </div>
 
+          {/* Not signed in: account panel. Signed in (new account): CV upload. */}
+          {!existingProfile ? (
+            <div className="mb-8 animate-slide-up" style={{ animationDelay: "100ms" }}>
+              <AccountPanel
+                resetToken={resetToken}
+                verifyToken={verifyToken}
+                onLoggedIn={onLoggedIn}
+                onGoogleCredential={onGoogleCredential}
+                authError={authError}
+              />
+            </div>
+          ) : (
+            <>
           {/* Upload zone */}
           <div
             className={`drop-zone p-8 sm:p-10 cursor-pointer mb-8 animate-slide-up ${
@@ -329,34 +319,13 @@ export default function LandingPage({
               </p>
             )}
           </div>
+            </>
+          )}
 
-          {/* Feature cards */}
-          <div
-            className="grid grid-cols-1 sm:grid-cols-3 gap-4 stagger-children animate-slide-up"
-            style={{ animationDelay: "200ms" }}
-          >
-            {FEATURES.map((f) => (
-              <div
-                key={f.title}
-                className="glass-card rounded-card p-4 text-center animate-slide-up"
-              >
-                <span className="text-2xl mb-2 block">{f.icon}</span>
-                <p className="text-sm font-semibold text-ink mb-1">
-                  {f.title}
-                </p>
-                <p className="text-xs text-muted leading-relaxed">{f.desc}</p>
-              </div>
-            ))}
-          </div>
         </div>
       </main>
 
-      {/* Footer */}
-      <footer className="px-6 py-4 text-center">
-        <p className="text-xs text-muted/50 font-mono">
-          JobMatch BD · Semantic job matching for Bangladesh
-        </p>
-      </footer>
+      {!existingProfile && <LandingSections />}
     </div>
   );
 }

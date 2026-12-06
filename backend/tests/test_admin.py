@@ -71,3 +71,34 @@ def test_admin_can_fetch(client, no_real_fetching):
 def test_fetch_rejects_unknown_source(client, no_real_fetching):
     assert client.post("/jobs/fetch?source=facebook", headers=ADMIN_HEADERS).status_code == 400
     assert no_real_fetching == []
+
+
+# ── POST /jobs/run-scheduled (Render has no free worker: GitHub Actions calls this) ──
+
+def test_visitors_cannot_run_the_schedule(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(jobs_router, "run_once", lambda db, now: calls.append(now) or [])
+    assert client.post("/jobs/run-scheduled").status_code == 403
+    assert calls == []
+
+
+def test_admin_runs_whatever_the_worker_schedule_says_is_due(client, monkeypatch):
+    monkeypatch.setattr(jobs_router, "run_once", lambda db, now: ["maintenance"])
+    res = client.post("/jobs/run-scheduled", headers=ADMIN_HEADERS)
+    assert res.status_code == 200
+    assert res.json() == {"ran": ["maintenance"]}
+
+
+def test_the_scheduled_run_executes_the_real_jobs_off_the_event_loop(client, monkeypatch):
+    """run_once uses asyncio.run, which fails inside a running event loop: the route must be a plain def."""
+    from app import worker
+
+    async def fake_maintenance(db):
+        return {"ok": True}
+
+    monkeypatch.setattr(worker, "_schedule", lambda: {"maintenance": (24, fake_maintenance)})
+    res = client.post("/jobs/run-scheduled", headers=ADMIN_HEADERS)
+    assert res.status_code == 200
+    assert res.json() == {"ran": ["maintenance"]}
+    # A second call the same day finds nothing due (state is in fetch_runs, not memory).
+    assert client.post("/jobs/run-scheduled", headers=ADMIN_HEADERS).json() == {"ran": []}

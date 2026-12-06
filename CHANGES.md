@@ -553,3 +553,211 @@ Vercel's Hobby plan (non-commercial only) don't fit a product either.
     `restore.sh` now empties the schema first, and the drill was re-run in the runbook's order.
 - Postgres moved to 17, so dumps from a Postgres 17 Neon project restore. Backups are written to a private temp
   directory, never the repo, and are deleted even when the upload fails. `*.dump.gz` is git-ignored.
+
+## Step 12: Accounts: email and password, verification, reset, deletion (2026-12-06)
+
+### Why
+
+People need an account that works on any device, not a profile tied to one
+browser (design doc §7.1, plan `docs/superpowers/plans/2026-12-06-accounts.md`).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py`, `alembic/versions/0004_accounts.py` | `Profile.account_email`, `password_hash`, `email_verified_at`; tables `email_tokens`, `login_attempts`, `sent_emails` |
+| `backend/app/passwords.py` | scrypt hashing (stdlib); checking an unknown account costs the same as a wrong password |
+| `backend/app/accounts.py` | Email normalising, emailed link tokens (verify 24 h, reset 1 h, single use), login limits, daily clean-up |
+| `backend/app/routers/account.py` | `POST /auth/signup`, `/verify`, `/resend-verification`, `/login`, `/forgot-password`, `/reset-password` |
+| `backend/app/routers/auth.py` | Google sign-in opens the account with the same email; drops the password of an unconfirmed sign-up |
+| `backend/app/routers/profile.py` | `POST /profile` answers 410 (no new anonymous profiles); `DELETE /profile/{id}` with `confirm=DELETE` |
+| `backend/app/notifications/outbox.py` | Every email counted; digests stop at `EMAIL_DAILY_CAP` (400), account emails always go |
+| `backend/app/fetchers/manager.py` | Daily maintenance also runs the account clean-up |
+| `frontend/src/components/AccountPanel.jsx`, `authlinks.js`, `App.jsx`, `LandingPage.jsx`, `api.js` | Sign in / create account / forgot / new password; banner for anonymous profiles; delete account |
+
+### Tested
+
+- `python -m pytest`: 244 passed. `npm test`: 21 passed. `npm run build` works.
+- New tests failed first: sign-up → verify → login, email case, wrong vs unknown email give the same answer,
+  6th failure per email and 21st per IP get 429, tokens work once and expire, reset revokes every sign-in,
+  linking an anonymous profile (and not someone else's), Google joining accounts (pre-hijack guard),
+  deletion, clean-up, the daily email cap.
+- On the Docker stack (Postgres): sign-up, link from the API log, verify, login, reset (old token → 403), delete.
+
+### Learned
+
+- **Pre-account hijacking:** someone can sign up with your address before you do. They can't confirm it, but the
+  final review showed two ways they could still get in: a Google sign-in that adopted their account (their browser
+  token kept working), and the owner clicking the confirmation email the squatter triggered (their password kept
+  working). Now an unconfirmed sign-up is only a claim: a new sign-up or a Google sign-in with that address releases
+  it, and confirming needs the link **and** the password chosen at sign-up.
+- **Account emails are an attack surface:** without limits, a script can burn the Gmail quota through
+  forgot-password. Each address gets at most one link a minute, each IP at most 20 account requests or failed
+  logins in 15 minutes, and account emails stop 80 above `EMAIL_DAILY_CAP`.
+- A Python script that edits several files stops at the first failed assertion: the edits after it never happen.
+  Check every file's diff, not just the commit.
+
+## Step 13: Structured CV, import and editor (2026-12-06)
+
+### Why
+
+People want to edit their CV section by section and print it, and matching should use it
+(design doc §7.2, plan `docs/superpowers/plans/2026-12-06-cv-editor.md`).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py`, `alembic/versions/0005_cv_documents.py` | `cv_documents` (one base, up to 20 tailored), `ai_usage`, `profiles.ai_consent_at` |
+| `backend/app/cvdoc.py` | The CV schema (header + typed sections, size limits), `cv_text`, `sync_profile`, blank and raw-text drafts |
+| `backend/app/routers/cv.py` | Owner-only CRUD, blank draft, import, AI consent; saving the base CV refreshes the profile fields matching uses |
+| `backend/app/llm.py` | OpenAI-compatible client (Groq by default), off without `LLM_API_KEY`; every failure is `Unavailable` |
+| `backend/app/cvimport.py` | PDF/DOCX text (python-docx added), LLM structuring validated by the schema |
+| `frontend/src/components/CVEditor.jsx`, `CVPreview.jsx`, `cvedit.js`, `index.css` | "My CV" tab: import or blank, consent screen, form + live preview, autosave, two templates, print |
+
+### Tested
+
+- `python -m pytest`: 270 passed. `npm test`: 25 passed. `npm run build` works.
+- New tests failed first: schema limits and unknown types, sync into the profile (and matches change), one base CV,
+  20 tailored, another user's document is 404, 200k-character cap, DOCX/PDF/bad files, no AI without consent,
+  quotas (per user and global), AI failure falls back and costs no quota.
+- Not run: migration 0005 on the Docker Postgres (the PC was low on memory); the migrations test runs it on SQLite.
+
+### Learned
+
+- Copying the base CV into the profile's existing fields made "matching uses the CV" a few lines, with no change to
+  the matcher, alerts or insights.
+
+## Step 14: Deploy on Render's free plan, email through Brevo (2026-12-06)
+
+### Why
+
+Oracle refused every Always Free A1 instance in Mumbai ("Out of capacity", 2 OCPU and 1 OCPU). The owner needs $0,
+so the API goes back to Render's free plan. Render's free plan blocks outbound SMTP (ports 25, 465, 587, since
+September 2025), has no background workers, and its Postgres expires after 30 days.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/notifications/email_sender.py`, `config.py` | `BREVO_API_KEY`: email goes through Brevo's HTTP API over HTTPS; SMTP stays for Oracle |
+| `backend/app/routers/jobs.py` | `POST /jobs/run-scheduled` (admin): runs the worker's schedule (`worker.run_once`) |
+| `.github/workflows/scheduled.yml` | Calls it every 6 hours (the work itself is due every 24 h / 72 h) |
+| `.github/workflows/uptime.yml` | Every 6 hours instead of 30 min: a frequent ping would just keep the free service awake |
+| `backend/app/migrate.py`, `docker-entrypoint.sh` | Start-up migrations stamp the pre-Alembic Neon database as 0001, then upgrade |
+| `backend/Dockerfile` | Port from `PORT`, workers from `WEB_CONCURRENCY` (Render: 1 worker in 512 MB) |
+| `render.yaml` | Blueprint: Docker web service, free plan, Singapore |
+| DEPLOY, CONTEXT, AGENTS, both `.env.example` | Render + Neon + Brevo steps and limits |
+
+### Tested
+
+- `python -m pytest`: all pass. New tests failed first: Brevo request shape, Brevo error and timeout return False,
+  `run-scheduled` refuses visitors, runs what is due off the event loop and nothing the second time, start-up
+  migration adopts a pre-Alembic database and builds an empty one.
+- The start command expands to port 10000 / 1 worker with Render's variables and 8000 / 2 without.
+- Not run: a real Render deploy, a real Brevo email, the Docker image build (the PC was low on memory).
+
+### Learned
+
+- Free hosts restrict outbound SMTP. An HTTPS email API works anywhere.
+- Keeping the schedule in the database (`fetch_runs`) let a cron job replace the worker with one endpoint.
+
+## Step 15: Tailor my CV for a job (2026-12-06)
+
+### Why
+
+The core feature of the launch plan (design doc §7.3): one click to fit the base CV to a job, without the CV ever
+claiming something the person didn't write.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/tailor.py` | Prompt (job and CV marked as untrusted data); the model returns only a summary, bullets per experience/project item, a skill order, missing keywords and notes. Guards: facts are copied from the base CV; a skill not on the CV goes to missing keywords; a summary or item that adds a skill or a number is dropped |
+| `backend/app/jobtext.py` | Job text from a link: Greenhouse, Lever and Ashby through their public APIs; other sites only if not blocked and robots.txt allows; SSRF checks (public IPs only, ports 80/443, 3 redirects re-checked, 5 s, 2 MB) |
+| `backend/app/routers/cv.py` | `POST /cv/{id}/tailor` (`job_id`, `text` or `url`): consent, 3 a day (`AI_TAILORS_PER_DAY`), the 20-copy limit checked before the AI call; saves a `tailored` document; before/after match score. Without AI: the keyword gap and score |
+| `backend/app/models.py`, migration 0005 | `cv_documents.job_id` `ON DELETE SET NULL` (0005 was never deployed, so it was edited in place) |
+| `backend/app/config.py`, env examples | `AI_TAILORS_PER_DAY`; default `LLM_MODEL` is `openai/gpt-oss-20b` (Groq's models page now lists llama-3.3-70b-versatile as Enterprise) |
+| `frontend/src/components/TailorPanel.jsx`, `CVEditor.jsx`, `cvedit.js` | Tailor panel (paste, link or a job from the lists), consent once, result with score change, notes, "add only if true" keywords, compare with the base CV; switch between the base and tailored CVs, delete a tailored one |
+| `JobCard.jsx`, `BrowseJobs.jsx`, `JobFeed.jsx`, `App.jsx`, `api.js` | "Tailor my CV" on every job opens the CV tab with that job |
+
+### Tested
+
+- `python -m pytest`: 330 passed. `npm test`: 31 passed. `npm run build` works.
+- Each guard has a test that feeds the fake model an invented title, skill or number. The FK test failed on the old
+  migration and passes on the new one.
+- Not run: a real Groq call, a real job URL.
+
+### Groq terms (read 2026-12-06)
+
+Services Agreement §4.2: Groq may not train on inputs or outputs. "Your data" page: no retention by default, and all
+customers may turn on Zero Data Retention. Nothing read forbids production use on the free plan, but the AI Policy
+page wasn't read and free-plan limits weren't shown publicly. Read both in the Groq console before setting `LLM_API_KEY`.
+
+### Learned
+
+- Letting the model return only wording, and copying facts in code, removes a whole class of fabrication checks.
+
+## Step 16: More licensed job sources (2026-12-06)
+
+### Why
+
+JSearch's free quota was the only live source. The design doc (§6.1) lists sources whose terms allow showing their
+jobs on our site; their terms were re-read on 2026-12-06 (Himalayas terms §113, Remote OK's API `legal` entry and
+/legal page, the Greenhouse, Lever and Ashby job-board API docs).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/fetchers/feeds.py` | Himalayas (cursor, 10 pages), Remote OK, Greenhouse/Lever/Ashby boards; honest User-Agent, 3 tries with backoff; only jobs open to Bangladesh and tech jobs (2+ skills) |
+| `backend/app/fetchers/manager.py` | Sources `himalayas`, `remoteok`, `boards`, and `feeds` (all three in one run); per-source stats; saves `apply_url` and `source_attribution_url` |
+| `backend/app/worker.py` | `feeds` every 24 hours: one alert email a day at most for them |
+| `backend/app/models.py`, migration 0006 | `Job.apply_url`, `Job.source_attribution_url`; `company_boards` table |
+| `backend/app/routers/jobs.py` | Admin `GET/POST/DELETE /jobs/boards` (slug checked against `[A-Za-z0-9_-]`) |
+| `backend/app/schemas.py` | `JobOut` sends `source`, `apply_url`, `source_attribution_url` |
+| `frontend/src/jobmeta.js`, `JobCard.jsx`, `BrowseJobs.jsx`, `Applications.jsx` | Apply uses `apply_url`; a "via Himalayas / Remote OK / <company> careers" link, followed and with the referrer |
+| README, DEPLOY, CONTEXT, AGENTS | Sources, the boards API, the terms rules |
+
+### Tested
+
+- `python -m pytest` and `npm test` pass; `npm run build` works. Fetchers are tested with an `httpx.MockTransport`:
+  location and tech filters, the legal entry, unlisted Ashby jobs, a failing board, the stored links, admin-only boards.
+- Not run against the real APIs. Himalayas' cursor parameter name (`cursor`) is from its docs and wasn't tried live.
+
+### Learned
+
+- Running the three feeds as one scheduled job keeps alert emails to one a day without changing the alert code.
+
+## Step 17: Landing page, privacy policy and terms, load test (2026-12-06)
+
+### Why
+
+Plan 6 of the launch (design doc §7.4, §7.5, §9, §13): a landing page that says what the product does with real
+numbers, the legal pages a public service needs, an 18+ check, and a way to measure capacity.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/routers/site.py` | `GET /stats` (open jobs, added in 7 days, companies, sources; cached 10 min); `GET /about` (operator, `CONTACT_EMAIL`, Bangladesh law, 18+) |
+| `backend/app/schemas.py` | Sign-up requires `adult: true` |
+| `backend/app/models.py`, migration 0007 | Indexes on `jobs.deadline` and `jobs.last_seen_at` (`jobs.source` already had one) |
+| `backend/loadtest/locustfile.py` | Locust: `/jobs`, `/stats`, `/match/{id}` with a test account's token |
+| `frontend/src/components/LandingSections.jsx`, `LandingPage.jsx` | New promise, live numbers, how it works, a labelled before/after example, sources with links, privacy in plain words, FAQ |
+| `frontend/src/components/LegalPage.jsx`, `main.jsx` | Privacy policy and terms at `#/privacy` and `#/terms` (hash links work on any static host) |
+| `frontend/src/components/SiteFooter.jsx` | Privacy, Terms, License and Source code on every screen (was SourceFooter) |
+| `frontend/src/components/AccountPanel.jsx`, `api.js` | "I am 18 or older and agree to the Terms and Privacy Policy" box; the same note under Google sign-in |
+| README, CONTEXT, AGENTS, `backend/.env.example` | Features, deployment choices, `CONTACT_EMAIL` |
+
+### Tested
+
+- `python -m pytest`: 343 passed. `npm test`: 32 passed. `npm run build` works.
+- New tests: stats count only open jobs and leave out samples, the 10-minute cache, `/about` reads the env var,
+  sign-up without the 18+ confirmation is refused. The new indexes are checked by the migration-matches-models test.
+- Not run: the load test (needs a staging copy and `pip install locust`), a visual check of the new pages.
+
+### Learned
+
+- The privacy policy has to follow the code: it lists every table that holds personal data and every provider, so
+  AGENTS.md now says to update it with them.

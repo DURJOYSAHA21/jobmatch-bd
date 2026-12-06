@@ -17,7 +17,7 @@ def test_scraper_modules_are_gone():
 
 
 def test_only_licensed_sources():
-    assert manager.VALID_SOURCES == {"jsearch"}
+    assert manager.VALID_SOURCES == {"jsearch", "himalayas", "remoteok", "boards", "feeds"}
 
 
 def test_fetch_rejects_scraper_sources(client):

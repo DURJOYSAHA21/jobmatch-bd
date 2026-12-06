@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api";
 import { activeCount, savedFilters } from "../filters";
-import { sourceName } from "../jobmeta";
+import { attribution, sourceName } from "../jobmeta";
 import FilterBar from "./FilterBar";
 import { CompanyAvatar, JobFacts } from "./JobBits";
 import { APPLIED_STAGES } from "./JobCard";
 import JobRow, { JobList } from "./JobRow";
 import ViewToggle, { useJobView } from "./ViewToggle";
 
-export default function BrowseJobs({ profile }) {
+export default function BrowseJobs({ profile, onTailor }) {
   const profileId = profile?.id;
   // Starts from the saved filters, minus the free-text search.
   const [filters, setFilters] = useState(() => ({ ...savedFilters(profile), q: "" }));
@@ -75,6 +75,7 @@ export default function BrowseJobs({ profile }) {
       status={shortlistMap[job.id]}
       onShortlist={profileId ? () => toggleShortlist(job.id) : null}
       onApplied={profileId ? () => setStatus(job.id, "applied") : null}
+      onTailor={onTailor}
     />
   );
 
@@ -144,21 +145,29 @@ export default function BrowseJobs({ profile }) {
 }
 
 // Facts, a short description and the actions; shared by the card and the list row.
-function JobDetails({ job, status, onShortlist, onApplied }) {
-  const site = sourceName(job.source_url);
+function JobDetails({ job, status, onShortlist, onApplied, onTailor }) {
+  const applyUrl = job.apply_url || job.source_url;
+  const site = sourceName(applyUrl);
+  const via = attribution(job);
   return (
     <div className="flex flex-col gap-3">
       <JobFacts job={job} />
       {job.description && <p className="text-xs text-muted leading-relaxed line-clamp-2">{job.description}</p>}
       <div className="flex flex-wrap items-center gap-2">
-        {job.source_url && (
+        {applyUrl && (
           <a
-            href={job.source_url}
+            href={applyUrl}
             target="_blank"
             rel="noreferrer"
             className="text-xs font-semibold px-3.5 py-1.5 rounded-card bg-amber text-base hover:bg-amber-dim transition-colors"
           >
             Apply{site ? ` on ${site}` : ""} ↗
+          </a>
+        )}
+        {via && (
+          // A followed link that sends the referrer: Remote OK's terms ask for both.
+          <a href={via.url} target="_blank" rel="noopener" className="text-xs text-muted underline underline-offset-4 hover:text-ink">
+            via {via.name}
           </a>
         )}
         {APPLIED_STAGES[status] ? (
@@ -191,6 +200,15 @@ function JobDetails({ job, status, onShortlist, onApplied }) {
               </button>
             )}
           </>
+        )}
+        {onTailor && job.description && (
+          <button
+            type="button"
+            onClick={() => onTailor(job)}
+            className="text-xs font-medium px-3 py-1.5 rounded-card border border-line text-muted hover:text-ink hover:border-ink transition-colors"
+          >
+            ✎ Tailor my CV
+          </button>
         )}
       </div>
     </div>

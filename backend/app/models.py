@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -16,14 +16,18 @@ class Job(Base):
     description: Mapped[str] = mapped_column(Text)
     location: Mapped[str] = mapped_column(String(200), default="")
     source_url: Mapped[str] = mapped_column(String(500), default="")
-    # Where the job came from: "jsearch", "seed", or "legacy" for a job left
-    # over from the removed scrapers (see app/compliance.py).
+    # Where the Apply button goes ("" = source_url). Himalayas requires its applicationLink unchanged.
+    apply_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # The page the "via <source>" link points to, as each source's terms require.
+    source_attribution_url: Mapped[str] = mapped_column(String(500), default="", server_default="")
+    # Where the job came from: "jsearch", "himalayas", "remoteok", "greenhouse:<slug>", "lever:<slug>",
+    # "ashby:<slug>", "seed", or "legacy" for a job left over from the removed scrapers (app/compliance.py).
     source: Mapped[str] = mapped_column(String(40), default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     # Last day to apply, when the source says (see app/deadlines.py).
-    deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
+    deadline: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     # Last time a fetch saw this posting still listed. NULL = only created_at.
-    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     # The description's embedding (float32 bytes), saved when jobs are fetched
     # so the Matches page only has to encode the profile. embedding_key is
     # embeddings.text_key() of the description it was made from, so an edited
@@ -88,6 +92,16 @@ class Profile(Base):
     # Saved filters (JSON of app.job_filters.JobFilters); also decide which
     # jobs the alert email lists. "" = none.
     job_filters: Mapped[str] = mapped_column(Text, default="")
+    # The account: login email (lowercased), scrypt hash (app/passwords.py)
+    # and when the email was proven. NULL account_email = an anonymous
+    # profile from before accounts existed (app/routers/account.py).
+    account_email: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, unique=True, index=True
+    )
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # When the user agreed that AI features send their CV to the LLM provider.
+    ai_consent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     shortlist_entries: Mapped[list["Shortlist"]] = relationship(
@@ -99,6 +113,18 @@ class Profile(Base):
     cv: Mapped["CVFile | None"] = relationship(
         back_populates="profile", cascade="all, delete-orphan", uselist=False
     )
+    email_tokens: Mapped[list["EmailToken"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
+    cv_documents: Mapped[list["CVDocument"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
+    ai_usage: Mapped[list["AIUsage"]] = relationship(cascade="all, delete-orphan")
+
+    @property
+    def is_anonymous(self) -> bool:
+        """A profile from before accounts: opened only by its browser's token."""
+        return not self.account_email and not self.google_sub
 
 
 class CVFile(Base):
@@ -167,3 +193,90 @@ class Shortlist(Base):
 
     profile: Mapped["Profile"] = relationship(back_populates="shortlist_entries")
     job: Mapped["Job"] = relationship()
+
+
+class EmailToken(Base):
+    """
+    A link sent by email: "verify" (24 h) or "reset" (1 h, single use).
+    Only the SHA-256 of the token is stored, like LoginToken.
+    """
+
+    __tablename__ = "email_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    profile: Mapped["Profile"] = relationship(back_populates="email_tokens")
+
+
+class LoginAttempt(Base):
+    """A failed login, for the per-email and per-IP limits (app/accounts.py)."""
+
+    __tablename__ = "login_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    ip: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class SentEmail(Base):
+    """One sent email, for the daily cap (app/notifications/outbox.py)."""
+
+    __tablename__ = "sent_emails"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # account | digest
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class CVDocument(Base):
+    """
+    A structured CV (app/cvdoc.py). One "base" per profile, whose text also
+    fills the profile's fields; up to 20 "tailored" copies for single jobs.
+    """
+
+    __tablename__ = "cv_documents"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    title: Mapped[str] = mapped_column(String(200), default="My CV")
+    kind: Mapped[str] = mapped_column(String(20), default="base")  # base | tailored
+    template: Mapped[str] = mapped_column(String(20), default="classic")  # classic | modern
+    data: Mapped[str] = mapped_column(Text)  # CVData as JSON
+    # SET NULL: removing a job (compliance purge, /jobs/clear) keeps the tailored CV.
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+    # The job text a tailored CV was made for, kept even if the job goes away.
+    job_snapshot: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    profile: Mapped["Profile"] = relationship(back_populates="cv_documents")
+
+
+class AIUsage(Base):
+    """One successful AI call (import or tailor), for the daily quotas."""
+
+    __tablename__ = "ai_usage"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # import | tailor
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class CompanyBoard(Base):
+    """A company's public job board to fetch (app/fetchers/feeds.py); managed by the admin."""
+
+    __tablename__ = "company_boards"
+    __table_args__ = (UniqueConstraint("kind", "slug"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # greenhouse | lever | ashby
+    slug: Mapped[str] = mapped_column(String(100))
+    company: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

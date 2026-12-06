@@ -38,11 +38,11 @@ def fake_work(monkeypatch):
 
 
 def test_run_once_survives_restart(client, db, fake_work):
-    assert set(run_once(db, NOW)) == {"jsearch", "maintenance"}
+    assert set(run_once(db, NOW)) == {"jsearch", "feeds", "maintenance"}
     # A new process reads the last runs from the database, not memory.
     assert run_once(db, NOW + timedelta(hours=1)) == []
-    assert fake_work == ["jsearch", "maintenance"]
-    assert run_once(db, NOW + timedelta(hours=24)) == ["maintenance"]
+    assert fake_work == ["jsearch", "feeds", "maintenance"]
+    assert run_once(db, NOW + timedelta(hours=24)) == ["feeds", "maintenance"]
 
 
 def test_run_once_records_errors(client, db, fake_work, monkeypatch):
@@ -58,5 +58,5 @@ def test_run_once_records_errors(client, db, fake_work, monkeypatch):
 
 def test_jsearch_skipped_without_a_key(client, db, fake_work, monkeypatch):
     monkeypatch.setattr(worker, "RAPIDAPI_KEY", "")
-    assert run_once(db, NOW) == ["maintenance"]
+    assert run_once(db, NOW) == ["feeds", "maintenance"]
     assert db.query(models.FetchRun).filter_by(source="jsearch").count() == 0

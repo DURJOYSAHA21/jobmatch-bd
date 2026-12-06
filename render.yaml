@@ -1,0 +1,41 @@
+# Render Blueprint for the API (free plan). Render → New → Blueprint, pick
+# this repository, then fill in the values marked sync: false (DEPLOY.md §R).
+# The database is Neon (Render's free Postgres expires after 30 days), the
+# scheduled work is .github/workflows/scheduled.yml (no free workers), and
+# email goes through Brevo's HTTP API (free services can't use SMTP ports).
+services:
+  - type: web
+    name: jobmatch-bd-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /
+    envVars:
+      - key: WEB_CONCURRENCY
+        value: "1"
+      # Brevo's free plan sends 300 a day; account emails get 80 more than this cap.
+      - key: EMAIL_DAILY_CAP
+        value: "200"
+      - key: DATABASE_URL
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: BREVO_API_KEY
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: RAPIDAPI_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # Optional AI (CV import and tailoring). Turn on Groq's Zero Data Retention first (DEPLOY.md 6b).
+      - key: LLM_API_KEY
+        sync: false

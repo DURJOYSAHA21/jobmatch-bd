@@ -55,9 +55,8 @@ export default function ProfileForm({ profile, onSaved }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const saved = profile?.id
-        ? await api.updateProfile(profile.id, form)
-        : await api.createProfile(form);
+      // Every profile belongs to a signed-in account now, so it always exists.
+      const saved = await api.updateProfile(profile.id, form);
       onSaved(saved);
     } catch (err) {
       setCvStatus({ type: "error", message: err.message });
@@ -70,18 +69,7 @@ export default function ProfileForm({ profile, onSaved }) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // If no profile yet, create one first
-    let profileId = profile?.id;
-    if (!profileId) {
-      setCvStatus({ type: "loading", message: "Creating profile..." });
-      try {
-        const newProfile = await api.createProfile(form);
-        profileId = newProfile.id;
-      } catch (err) {
-        setCvStatus({ type: "error", message: err.message });
-        return;
-      }
-    }
+    const profileId = profile.id;
 
     setCvStatus({ type: "loading", message: "Analyzing your CV..." });
     try {

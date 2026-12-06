@@ -39,25 +39,38 @@ backend/app/
   compliance.py      purge_scraped_jobs(): removes jobs from the old scrapers
   config.py          every env var (read once at import)
   security.py        require_admin, require_profile_owner, profile + login tokens
+  passwords.py       scrypt hash_password / verify_password
+  accounts.py        email normalising, emailed link tokens, login limits, daily clean-up
+  cvdoc.py           structured CV schema, cv_text, sync_profile (base CV → profile fields)
+  cvimport.py        PDF/DOCX text, LLM structuring
+  tailor.py          tailor a CV to a job: LLM proposal + guards against invented skills/numbers
+  jobtext.py         job text from a URL: Greenhouse/Lever/Ashby APIs, blocklist, robots.txt, SSRF checks
+  llm.py             OpenAI-compatible client (Groq); off without LLM_API_KEY
   google_auth.py     verify a Google ID token (google-auth)
   deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
-  models.py          Job, Profile, Shortlist, LoginToken, CVFile
+  models.py          Job, Profile, Shortlist, LoginToken, CVFile, EmailToken, LoginAttempt, SentEmail, FetchRun,
+                     CVDocument, AIUsage, CompanyBoard
   schemas.py         Pydantic request/response models
-  routers/           auth (Google sign-in), profile, jobs, match, shortlist
+  routers/           account (email/password), auth (Google sign-in), profile, cv, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
-  fetchers/          jsearch, manager (dedupe + insert + alerts, daily_maintenance)
+  fetchers/          jsearch, feeds (Himalayas, Remote OK, company boards), manager (dedupe + insert + alerts)
   worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
-  notifications/     email digests for new matching jobs
+                     (on Render, GitHub Actions calls POST /jobs/run-scheduled instead)
+  migrate.py         start-up migrations; stamps the pre-Alembic Neon database as 0001
+  routers/site.py    public /stats (landing page numbers) and /about (operator details for the legal pages)
+  notifications/     email digests; outbox.send_counted() for every email (daily cap)
   seed_data/         16 hand-written sample jobs
 backend/alembic/     schema migrations (alembic upgrade head)
 backend/tests/       pytest; conftest.py fakes the embedding model
 backend/scripts/     manual network checks (not tests; they call real APIs)
+backend/loadtest/    Locust script (design doc §9); run against staging only
 frontend/src/
   api.js             every backend call; adds the X-Profile-Token header
   App.jsx            profile restore from localStorage, Google sign-in, tabs
   deadline.js        "Closes in 3 days" labels (Asia/Dhaka dates)
   components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist,
-                     GoogleSignInButton, DeadlineBadge, SavedCV
+                     GoogleSignInButton, DeadlineBadge, SavedCV, CVEditor, TailorPanel,
+                     LandingSections, LegalPage (#/privacy, #/terms), SiteFooter
 ```
 
 ## Rules
@@ -73,11 +86,23 @@ frontend/src/
 - **A CV's bytes and text only leave through `GET /profile/{id}/cv`** (owner
   only). `CVFile.content` and `.text` are `deferred` so loading a profile
   doesn't load the PDF; keep it that way.
-- **Never return `access_token_hash`, `google_sub` or login token hashes.**
-  The plain token is returned only by `POST /profile` and `POST /auth/google`.
+- **Never return `access_token_hash`, `password_hash`, `google_sub` or any token hash.**
+  Plain login tokens are returned only by `/auth/google`, `/auth/verify`, `/auth/login` and `/auth/reset-password`.
+- **Send email with `outbox.send_counted()`**, never `send_email` directly, so the daily cap holds.
+- **Account answers must not reveal whether an email has an account** (login, forgot, resend). Sign-up's 409 is the one exception.
+- **Sign-up needs `adult: true`** (18 or older, terms of use). The privacy policy (`LegalPage.jsx`) describes what is
+  stored and who processes it: change it when you add data, a provider or a cookie.
+- **An unconfirmed sign-up is only a claim** (`accounts.release_unverified_claim`): never adopt it, never trust its password.
+  Confirming needs the emailed link and the sign-up password.
 - **Job lists shown to users filter with `open_jobs_filter()`** (from
   `app/deadlines.py`) so closed jobs never appear. The shortlist is the
   exception: it keeps closed jobs on purpose.
+- **Tests never call the LLM:** monkeypatch `llm.chat_json` and `llm.available` (see `tests/test_cv_import.py`).
+  AI runs only with the user's `ai_consent_at` and within the `AIUsage` quotas.
+- **Tests never fetch URLs:** `tests/test_jobtext.py` fakes DNS and puts an `httpx.MockTransport` in `jobtext._transport`.
+- **Server-side fetches of user URLs go through `jobtext`** (SSRF checks). Never `httpx.get(user_url)` directly.
+- **Tailoring never changes employers, titles, dates or degrees**, and never adds a skill or number the base CV lacks
+  (`app/tailor.py`); `tests/test_tailor.py` pins each guard.
 - **Tests never call Google:** monkeypatch `auth.verify_google_credential`
   (see `tests/test_google_auth.py`).
 - Compare secrets with `secrets.compare_digest` on **bytes**. On `str` it
@@ -131,6 +156,8 @@ frontend/src/
   the `worker` waits for it to be healthy.
 - **CORS** errors appear in the browser as a bare "Failed to fetch". Check
   `CORS_ORIGINS` (startup logs print the parsed list).
-- **Job sources:** only official APIs whose terms allow this use (design doc §6).
+- **Job sources:** only official APIs whose terms allow this use (design doc §6). Each feed's terms are summarised
+  at the top of `fetchers/feeds.py`; job cards must keep the "via <source>" link (`attribution()` in `jobmeta.js`).
+  Never add schema.org `JobPosting` markup or any feed that passes jobs on.
   Never add a scraper or a browser-like User-Agent; use `config.USER_AGENT`.
 - **Windows:** `cp` in the README is for bash/PowerShell; in cmd use `copy`.

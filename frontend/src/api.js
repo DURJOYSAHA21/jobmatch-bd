@@ -1,3 +1,4 @@
+import { errorMessage } from "./errors";
 import { filterQuery } from "./filters";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -16,8 +17,8 @@ async function send(path, options = {}) {
     ...options,
   });
   if (!res.ok) {
-    const detail = await res.json().catch(() => ({}));
-    throw new Error(detail.detail || `Request failed: ${res.status}`);
+    const body = await res.json().catch(() => ({}));
+    throw new Error(errorMessage(body, res.status));
   }
   return res;
 }
@@ -26,13 +27,14 @@ async function request(path, options = {}) {
   return (await send(path, options)).json();
 }
 
-export const api = {
-  createProfile: async (payload) => {
-    const profile = await request("/profile", { method: "POST", body: JSON.stringify(payload) });
-    localStorage.setItem(TOKEN_KEY, profile.access_token);
-    return profile;
-  },
+// Keep the token from a response that signs this browser in.
+async function loggedIn(pending) {
+  const profile = await pending;
+  localStorage.setItem(TOKEN_KEY, profile.access_token);
+  return profile;
+}
 
+export const api = {
   updateProfile: (id, payload) =>
     request(`/profile/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
 
@@ -51,6 +53,62 @@ export const api = {
 
   // Revokes only this browser's sign-in; other devices stay signed in.
   logout: () => request("/auth/logout", { method: "POST" }),
+
+  // Email/password accounts. Sign-up sends a link; verify, login and reset
+  // return the profile plus this browser's token, like googleSignIn.
+  // profileId: this browser's anonymous profile, kept if its token matches.
+  signup: (email, password, profileId = null) =>
+    request("/auth/signup", {
+      method: "POST",
+      // adult: the form's "I am 18 or older" box, required to submit.
+      body: JSON.stringify({ email, password, profile_id: profileId, adult: true }),
+    }),
+
+  // The password chosen at sign-up is needed too (proves it's the same person).
+  verifyEmail: (token, password) =>
+    loggedIn(request("/auth/verify", { method: "POST", body: JSON.stringify({ token, password }) })),
+
+  resendVerification: (email) =>
+    request("/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
+
+  login: (email, password) =>
+    loggedIn(request("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })),
+
+  forgotPassword: (email) =>
+    request("/auth/forgot-password", { method: "POST", body: JSON.stringify({ email }) }),
+
+  resetPassword: (token, password) =>
+    loggedIn(
+      request("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, password }) }),
+    ),
+
+  // Landing page numbers (cached 10 min on the server) and the operator details for the legal pages.
+  getStats: () => request("/stats"),
+  getAbout: () => request("/about"),
+
+  // Structured CVs (backend/app/routers/cv.py).
+  listCVs: (profileId) => request(`/cv/${profileId}/documents`),
+  getCV: (profileId, docId) => request(`/cv/${profileId}/documents/${docId}`),
+  createCV: (profileId, body) =>
+    request(`/cv/${profileId}/documents`, { method: "POST", body: JSON.stringify(body) }),
+  updateCV: (profileId, docId, body) =>
+    request(`/cv/${profileId}/documents/${docId}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteCVDocument: (profileId, docId) =>
+    request(`/cv/${profileId}/documents/${docId}`, { method: "DELETE" }),
+  blankCV: (profileId) => request(`/cv/${profileId}/blank`, { method: "POST" }),
+  // A draft to review, not saved: { data, ai_used, reason }.
+  importCV: (profileId, file) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request(`/cv/${profileId}/import`, { method: "POST", body: form });
+  },
+  giveAIConsent: (profileId) => request(`/cv/${profileId}/ai-consent`, { method: "POST" }),
+  // body: exactly one of { job_id }, { text }, { url }.
+  tailorCV: (profileId, body) =>
+    request(`/cv/${profileId}/tailor`, { method: "POST", body: JSON.stringify(body) }),
+
+  deleteAccount: (id) =>
+    request(`/profile/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
 
   // The saved CV needs the profile token, so a plain <a href> can't fetch it:
   // download it as a blob and hand it to the browser.

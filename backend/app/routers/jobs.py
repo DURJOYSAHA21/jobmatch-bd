@@ -2,15 +2,19 @@ import csv
 import logging
 from pathlib import Path
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.database import get_db
-from app.deadlines import is_expired, open_jobs_filter, parse_date
+from app.deadlines import is_expired, open_jobs_filter, parse_date, utcnow
 from app.fetchers.manager import VALID_SOURCES, fetch_and_store
 from app.job_filters import JobFilters, filter_params, job_passes
 from app.security import require_admin
+from app.worker import run_once
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 logger = logging.getLogger("jobmatch")
@@ -35,6 +39,42 @@ def list_jobs(
     # move them into SQL if the table grows into the tens of thousands.
     jobs = [job for job in jobs if job_passes(job, filters)]
     return jobs[skip : skip + min(limit, 1000)]
+
+
+class BoardIn(BaseModel):
+    kind: Literal["greenhouse", "lever", "ashby"]
+    slug: str = Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")
+    company: str = Field(min_length=1, max_length=200)
+
+
+@router.get("/boards", dependencies=[Depends(require_admin)])
+def list_boards(db: Session = Depends(get_db)):
+    """Admin only: the company job boards the feeds run fetches."""
+    return [
+        {"id": b.id, "kind": b.kind, "slug": b.slug, "company": b.company}
+        for b in db.query(models.CompanyBoard).order_by(models.CompanyBoard.id)
+    ]
+
+
+@router.post("/boards", status_code=201, dependencies=[Depends(require_admin)])
+def add_board(board: BoardIn, db: Session = Depends(get_db)):
+    """Admin only. Add a company only if its own job board is public (it embeds or links to it)."""
+    if db.query(models.CompanyBoard).filter_by(kind=board.kind, slug=board.slug).first():
+        raise HTTPException(status_code=409, detail="That board is already listed")
+    row = models.CompanyBoard(**board.model_dump())
+    db.add(row)
+    db.commit()
+    return {"id": row.id, **board.model_dump()}
+
+
+@router.delete("/boards/{board_id}", dependencies=[Depends(require_admin)])
+def delete_board(board_id: int, db: Session = Depends(get_db)):
+    row = db.get(models.CompanyBoard, board_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Board not found")
+    db.delete(row)
+    db.commit()
+    return {"deleted": board_id}
 
 
 @router.get("/count")
@@ -105,6 +145,19 @@ def seed_jobs(db: Session = Depends(get_db)):
         "jobs_added": count,
         "notifications": notifications,
     }
+
+
+# A plain def: run_once calls asyncio.run, which can't run inside the event
+# loop, so FastAPI runs this in its thread pool.
+@router.post("/run-scheduled", dependencies=[Depends(require_admin)])
+def run_scheduled(db: Session = Depends(get_db)):
+    """
+    Admin only: run whatever the worker schedule says is due (fetches,
+    daily maintenance). Render's free plan has no background worker, so a
+    GitHub Actions schedule calls this. Calling it early does nothing: what
+    is due comes from the fetch_runs table, exactly as in app/worker.py.
+    """
+    return {"ran": run_once(db, utcnow())}
 
 
 @router.post("/fetch", dependencies=[Depends(require_admin)])

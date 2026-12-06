@@ -86,9 +86,28 @@ SMTP_USER = os.getenv("SMTP_USER", "")
 SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
 SMTP_FROM = os.getenv("SMTP_FROM", "") or SMTP_USER
 SMTP_USE_TLS = os.getenv("SMTP_USE_TLS", "true").lower() in ("1", "true", "yes")
+# Brevo's HTTP email API (https://www.brevo.com). When set, email goes through
+# it instead of SMTP: Render's free plan blocks outbound SMTP ports. The
+# sender (SMTP_FROM) must be a sender verified in the Brevo account.
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "")
 
 # Minimum overall match score (0-100) required to trigger an email alert.
 MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))
+# Gmail sends about 500 a day; alert and reminder digests stop at this many.
+EMAIL_DAILY_CAP = int(os.getenv("EMAIL_DAILY_CAP", "400"))
+
+# AI features (CV import and tailoring): an OpenAI-compatible API,
+# Groq by default. Empty LLM_API_KEY = AI off; the features fall back.
+# Before setting the key: read the provider's terms and turn on Zero Data
+# Retention (DEPLOY.md). Never use a provider that trains on users' CVs.
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
+# gpt-oss-20b: on Groq's self-serve plans with JSON output (Groq's models page, 2026-12-06).
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
+AI_IMPORTS_PER_DAY = int(os.getenv("AI_IMPORTS_PER_DAY", "2"))
+AI_TAILORS_PER_DAY = int(os.getenv("AI_TAILORS_PER_DAY", "3"))
+# All users together, per day and per feature: keep it below the provider's free limit.
+AI_GLOBAL_DAILY_CAP = int(os.getenv("AI_GLOBAL_DAILY_CAP", "500"))
 
 # Secret for admin-only endpoints (DELETE /jobs/clear, /match/debug/self-check),
 # sent as the X-Admin-Key header. Empty = those endpoints are switched off.
@@ -123,4 +142,6 @@ MAX_TOTAL_CV_MB = float(os.getenv("MAX_TOTAL_CV_MB", "300"))
 # Public address of the site. Outgoing requests name it in an honest
 # User-Agent, so a source can see who is calling and how to reach us.
 SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
+# Shown on the privacy policy and terms for questions and deletion requests. Env only: never in the repo.
+CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
 USER_AGENT = f"JobMatchBD/1.0 (+{SITE_URL}/about)"

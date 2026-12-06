@@ -3,7 +3,9 @@ Orchestrates job fetching from all configured sources and inserts
 new, unique jobs into the database.
 
 Sources (only ones whose terms allow this use, see the design doc §6):
-  - jsearch  : JSearch API via RapidAPI (needs RAPIDAPI_KEY)
+  - jsearch   : JSearch API via RapidAPI (needs RAPIDAPI_KEY)
+  - himalayas, remoteok, boards (company Greenhouse/Lever/Ashby boards): app/fetchers/feeds.py
+  - feeds     : the three above in one run (one alert email a day for them)
 
 Usage from the API:
     POST /jobs/fetch              — fetches from all sources
@@ -17,11 +19,25 @@ from sqlalchemy.orm import Session, load_only
 
 from app import models
 from app.deadlines import is_expired, open_jobs_filter, utcnow
+from app.accounts import cleanup as account_cleanup
+from app.fetchers.feeds import fetch_board_jobs, fetch_himalayas_jobs, fetch_remoteok_jobs
 from app.fetchers.jsearch import fetch_jsearch_jobs
 from app.notifications.alerts import notify_profiles_of_new_jobs
 from app.notifications.reminders import send_application_reminders
 
-VALID_SOURCES = {"jsearch"}
+FEEDS = ("himalayas", "remoteok", "boards")
+VALID_SOURCES = {"jsearch", *FEEDS, "feeds"}
+
+
+async def _fetch(db: Session, name: str) -> list[dict]:
+    # Looked up at call time, so tests can replace each fetcher.
+    if name == "jsearch":
+        return await fetch_jsearch_jobs()
+    if name == "himalayas":
+        return await fetch_himalayas_jobs()
+    if name == "remoteok":
+        return await fetch_remoteok_jobs()
+    return await fetch_board_jobs(db.query(models.CompanyBoard).order_by(models.CompanyBoard.id).all())
 
 
 async def fetch_and_store(
@@ -36,16 +52,18 @@ async def fetch_and_store(
     """
     results: dict[str, dict] = {}
     raw_jobs: list[dict] = []
+    names = ["jsearch", *FEEDS] if source is None else list(FEEDS) if source == "feeds" else [source]
 
-    # ── JSearch API (needs RAPIDAPI_KEY) ──
-    if source in (None, "jsearch"):
+    for name in names:
         try:
-            jsearch_jobs = await fetch_jsearch_jobs()
-            results["jsearch"] = {"fetched": len(jsearch_jobs), "new": 0, "skipped": 0}
-            raw_jobs.extend(jsearch_jobs)
-        except Exception as e:
-            print(f"[manager] JSearch error: {e}")
-            results["jsearch"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
+            fetched = await _fetch(db, name)
+            results[name] = {"fetched": len(fetched), "new": 0, "skipped": 0}
+            for job in fetched:
+                job["_group"] = name
+            raw_jobs.extend(fetched)
+        except Exception as e:  # one broken source must not stop the others
+            print(f"[manager] {name} error: {e}")
+            results[name] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
 
     if not raw_jobs:
         return {"status": "no_results", "sources": results, **await daily_maintenance(db)}
@@ -62,6 +80,7 @@ async def fetch_and_store(
     inserted_jobs: list[models.Job] = []
     for job in raw_jobs:
         key = _dedup_key(job["title"], job["company"])
+        group = job.pop("_group", None)
         source_name = job.pop("source", "unknown")
         deadline = job.get("deadline")
 
@@ -72,14 +91,14 @@ async def fetch_and_store(
             known.last_seen_at = now
             if deadline and (known.deadline is None or deadline > known.deadline):
                 known.deadline = deadline
-            if source_name in results:
-                results[source_name]["skipped"] += 1
+            if group in results:
+                results[group]["skipped"] += 1
             continue
 
         if is_expired(deadline):
             # Sources sometimes still list jobs whose deadline has passed.
-            if source_name in results:
-                results[source_name]["expired"] = results[source_name].get("expired", 0) + 1
+            if group in results:
+                results[group]["expired"] = results[group].get("expired", 0) + 1
             continue
 
         db_job = models.Job(
@@ -88,6 +107,8 @@ async def fetch_and_store(
             description=job.get("description", "")[:5000],
             location=job.get("location", "Bangladesh"),
             source_url=job.get("source_url", ""),
+            apply_url=job.get("apply_url", ""),
+            source_attribution_url=job.get("source_attribution_url", ""),
             source=source_name,
             deadline=deadline,
             last_seen_at=now,
@@ -96,8 +117,8 @@ async def fetch_and_store(
         existing[key] = db_job
         inserted_jobs.append(db_job)
 
-        if source_name in results:
-            results[source_name]["new"] += 1
+        if group in results:
+            results[group]["new"] += 1
 
     db.commit()  # new jobs plus refreshed last_seen_at / deadlines
     notifications = {"emails_sent": 0, "profiles_checked": 0}
@@ -124,8 +145,12 @@ async def fetch_and_store(
 
 
 async def daily_maintenance(db: Session) -> dict:
-    """Application reminders, and embeddings for jobs that lack one. Runs daily, fetch or not."""
-    return {"reminders": _send_reminders(db), "embedded": await _save_job_embeddings(db)}
+    """Reminders, account clean-up, and embeddings for jobs that lack one. Runs daily, fetch or not."""
+    return {
+        "reminders": _send_reminders(db),
+        "accounts": account_cleanup(db),
+        "embedded": await _save_job_embeddings(db),
+    }
 
 
 async def _save_job_embeddings(db: Session) -> int:

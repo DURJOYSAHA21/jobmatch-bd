@@ -15,6 +15,7 @@ click>=8.1,<9
 # Render's 512 MB free plan (see app/nlp/embeddings.py)
 fastembed==0.9.1
 pdfplumber==0.11.4
+python-docx==1.2.0
 
 # Sign in with Google: verifies Google ID tokens (requests is its HTTP transport)
 google-auth==2.63.1

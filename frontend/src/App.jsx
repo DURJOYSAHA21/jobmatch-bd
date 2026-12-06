@@ -1,9 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { api, TOKEN_KEY } from "./api";
+import { readAuthLink } from "./authlinks";
+import AccountPanel, { DeleteAccount } from "./components/AccountPanel";
 import Applications from "./components/Applications";
 import BrowseJobs from "./components/BrowseJobs";
-import GoogleSignInButton, { googleSignOut } from "./components/GoogleSignInButton";
+import CVEditor from "./components/CVEditor";
+import { googleSignOut } from "./components/GoogleSignInButton";
 import Insights from "./components/Insights";
 import JobFeed from "./components/JobFeed";
 import LandingPage from "./components/LandingPage";
@@ -19,14 +22,34 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [tab, setTab] = useState("feed");
+  // A job picked with "Tailor my CV": the CV tab opens with it.
+  const [tailorJob, setTailorJob] = useState(null);
+  const tailorFor = (job) => {
+    setTailorJob(job);
+    setTab("cv");
+  };
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // True right after a Google sign-in created a new, empty profile: show the
   // CV upload / form before the dashboard.
   const [onboarding, setOnboarding] = useState(false);
   const [authError, setAuthError] = useState(null);
+  // Set when the page was opened from a password-reset email.
+  const [resetToken, setResetToken] = useState(null);
+  // Set when the page was opened from a sign-up confirmation email.
+  const [verifyToken, setVerifyToken] = useState(null);
 
-  // Try to restore a previously-saved profile from localStorage
+  // Try to restore a previously-saved profile from localStorage, unless the
+  // page was opened from an account email (?verify= or ?reset=).
   useEffect(() => {
+    const link = readAuthLink(window.location.search);
+    if (link) {
+      // Drop the token from the address bar (and from history).
+      window.history.replaceState(null, "", window.location.pathname);
+      if (link.kind === "reset") setResetToken(link.token);
+      else setVerifyToken(link.token);
+      setLoadingStoredProfile(false);
+      return;
+    }
     const storedId = localStorage.getItem(STORAGE_KEY);
     if (!storedId) {
       setLoadingStoredProfile(false);
@@ -62,28 +85,41 @@ export default function App() {
     setOnboarding(false);
   };
 
+  // Signed in (password, email link, reset or Google): open the account.
+  // A brand-new account goes to the CV upload / form first.
+  const handleLoggedIn = (saved) => {
+    setProfile(saved);
+    localStorage.setItem(STORAGE_KEY, String(saved.id));
+    setEditing(false);
+    setShowManualEntry(false);
+    setOnboarding(Boolean(saved.is_new));
+    setResetToken(null);
+    setVerifyToken(null);
+    setAuthError(null);
+  };
+
   // Google returned an ID token: exchange it for this account's profile.
   // An existing profile in this browser is sent along so it isn't lost.
   const handleGoogleCredential = async (credential) => {
     setAuthError(null);
     try {
-      const saved = await api.googleSignIn(credential, profile?.id ?? null);
-      setProfile(saved);
-      localStorage.setItem(STORAGE_KEY, String(saved.id));
-      setEditing(false);
-      setShowManualEntry(false);
-      setOnboarding(saved.is_new);
+      handleLoggedIn(await api.googleSignIn(credential, profile?.id ?? null));
     } catch (err) {
       setAuthError(err.message || "Google sign-in failed. Please try again.");
     }
   };
 
   const handleLogout = async () => {
-    if (profile?.google_email) {
+    if (profile && !profile.is_anonymous) {
       // Revoke this browser's token; ignore network errors, we clear it anyway.
       await api.logout().catch(() => {});
-      googleSignOut();
+      if (profile.google_email) googleSignOut();
     }
+    forgetProfile();
+  };
+
+  // Clear this browser's profile and go back to the landing page.
+  const forgetProfile = () => {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(TOKEN_KEY);
     setProfile(null);
@@ -116,6 +152,9 @@ export default function App() {
         onProfileReady={handleProfileReady}
         onManualEntry={() => setShowManualEntry(true)}
         onGoogleCredential={handleGoogleCredential}
+        onLoggedIn={handleLoggedIn}
+        resetToken={resetToken}
+        verifyToken={verifyToken}
         onSignOut={handleLogout}
         authError={authError}
       />
@@ -161,6 +200,7 @@ export default function App() {
   const TABS = [
     { key: "feed", label: "Matches", short: "Matches", icon: "🎯" },
     { key: "all", label: "All Jobs", short: "All", icon: "📋" },
+    { key: "cv", label: "My CV", short: "CV", icon: "📄" },
     { key: "applications", label: "Applications", short: "Applied", icon: "📌" },
     { key: "insights", label: "Insights", short: "Insights", icon: "📊" },
   ];
@@ -168,7 +208,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* ── Top nav ── */}
-      <header className="border-b border-line px-4 sm:px-6 py-3 flex items-center justify-between animate-slide-down">
+      <header className="border-b border-line px-4 sm:px-6 py-3 flex items-center justify-between animate-slide-down print:hidden">
         <div className="flex items-center gap-4">
           <h1 className="text-lg font-semibold tracking-tight">
             <span className="text-amber">Job</span>Match BD
@@ -212,8 +252,20 @@ export default function App() {
         </div>
       </header>
 
+      {profile.is_anonymous && (
+        <div className="bg-amber/10 border-b border-amber/30 px-4 sm:px-6 py-2 text-xs text-ink flex flex-wrap items-center gap-2 print:hidden">
+          <span>
+            This profile is only saved in this browser. Create an account to keep it: profiles
+            without an account will be removed after launch.
+          </span>
+          <button type="button" onClick={() => setSidebarOpen(true)} className="font-semibold text-amber underline underline-offset-4">
+            Create account
+          </button>
+        </div>
+      )}
+
       {/* Mobile tabs */}
-      <div className="sm:hidden flex border-b border-line">
+      <div className="sm:hidden flex border-b border-line print:hidden">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -237,10 +289,10 @@ export default function App() {
         {sidebarOpen && (
           <>
             <div
-              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 sm:hidden"
+              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 sm:hidden print:hidden"
               onClick={() => setSidebarOpen(false)}
             ></div>
-            <aside className="fixed right-0 top-0 h-full w-80 bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in">
+            <aside className="print:hidden fixed right-0 top-0 h-full w-80 bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in">
               <div className="flex items-center justify-between mb-6">
                 <h2 className="text-sm font-semibold text-ink">Your Profile</h2>
                 <button
@@ -320,11 +372,11 @@ export default function App() {
                     </div>
                   )}
 
-                  {profile.google_email ? (
+                  {!profile.is_anonymous ? (
                     <div>
                       <p className="text-xs text-muted mb-1">Account</p>
                       <p className="text-xs text-ink break-all">
-                        Signed in with Google as {profile.google_email}
+                        Signed in as {profile.account_email || profile.google_email}
                       </p>
                       <p className="text-[10px] text-muted/70 mt-1">
                         Your profile and shortlist are saved to this account.
@@ -337,11 +389,16 @@ export default function App() {
                         Keep your profile on every device
                       </p>
                       <p className="text-[10px] text-muted leading-relaxed">
-                        Right now it's only saved in this browser. Sign in with
-                        Google to keep it, even if you clear your browser data.
+                        Right now it's only saved in this browser. Create an account
+                        to keep it: profiles without one will be removed after launch.
                       </p>
-                      <GoogleSignInButton onCredential={handleGoogleCredential} />
-                      {authError && <p className="text-xs text-coral">{authError}</p>}
+                      <AccountPanel
+                        initialMode="signup"
+                        linkProfileId={profile.id}
+                        onLoggedIn={handleLoggedIn}
+                        onGoogleCredential={handleGoogleCredential}
+                        authError={authError}
+                      />
                     </div>
                   )}
 
@@ -358,9 +415,12 @@ export default function App() {
                       onClick={handleLogout}
                       className="text-xs text-coral/70 hover:text-coral underline decoration-line underline-offset-4 self-start"
                     >
-                      {profile.google_email ? "Sign out" : "Start over"}
+                      {profile.is_anonymous ? "Start over" : "Sign out"}
                     </button>
-                    {!profile.google_email && (
+                    {!profile.is_anonymous && (
+                      <DeleteAccount profileId={profile.id} onDeleted={forgetProfile} />
+                    )}
+                    {profile.is_anonymous && (
                       <p className="text-[10px] text-muted/70">
                         Without signing in, you can't open this profile again after starting over.
                       </p>
@@ -373,9 +433,21 @@ export default function App() {
         )}
 
         {/* Main feed area */}
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-4xl mx-auto w-full page-enter">
-          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} />}
-          {tab === "all" && <BrowseJobs profile={profile} />}
+        <main
+          className={`flex-1 px-4 sm:px-6 lg:px-8 py-6 mx-auto w-full page-enter print:p-0 ${
+            tab === "cv" ? "max-w-7xl" : "max-w-4xl"
+          }`}
+        >
+          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} onTailor={tailorFor} />}
+          {tab === "all" && <BrowseJobs profile={profile} onTailor={tailorFor} />}
+          {tab === "cv" && (
+            <CVEditor
+              profile={profile}
+              onProfileChange={setProfile}
+              tailorJob={tailorJob}
+              onClearTailorJob={() => setTailorJob(null)}
+            />
+          )}
           {tab === "applications" && <Applications profileId={profile.id} />}
           {tab === "insights" && <Insights profile={profile} />}
         </main>

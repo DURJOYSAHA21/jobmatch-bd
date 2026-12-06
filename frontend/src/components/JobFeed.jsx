@@ -7,7 +7,7 @@ import JobCard from "./JobCard";
 import JobRow, { JobList } from "./JobRow";
 import ViewToggle, { useJobView } from "./ViewToggle";
 
-export default function JobFeed({ profile, onProfileChange }) {
+export default function JobFeed({ profile, onProfileChange, onTailor }) {
   const profileId = profile.id;
   const [filters, setFilters] = useState(() => savedFilters(profile));
   const [saveState, setSaveState] = useState(null);
@@ -200,6 +200,7 @@ export default function JobFeed({ profile, onProfileChange }) {
                 match={match}
                 onShortlist={handleShortlist}
                 shortlistStatus={shortlistMap[match.job.id]}
+                onTailor={onTailor}
               />
             </JobRow>
           ))}
@@ -212,6 +213,7 @@ export default function JobFeed({ profile, onProfileChange }) {
               match={match}
               onShortlist={handleShortlist}
               shortlistStatus={shortlistMap[match.job.id]}
+              onTailor={onTailor}
             />
           ))}
         </div>
