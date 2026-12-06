@@ -98,6 +98,9 @@ export const api = {
     return request(`/cv/${profileId}/import`, { method: "POST", body: form });
   },
   giveAIConsent: (profileId) => request(`/cv/${profileId}/ai-consent`, { method: "POST" }),
+  // body: exactly one of { job_id }, { text }, { url }.
+  tailorCV: (profileId, body) =>
+    request(`/cv/${profileId}/tailor`, { method: "POST", body: JSON.stringify(body) }),
 
   deleteAccount: (id) =>
     request(`/profile/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),

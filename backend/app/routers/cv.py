@@ -4,15 +4,17 @@ require_profile_owner, and a document is looked up together with its
 profile id, so another user's document id gives 404.
 """
 from datetime import datetime
+from types import SimpleNamespace
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from app import cvimport, llm, models
-from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, MAX_CV_MB
+from app import cvimport, jobtext, llm, models, tailor
+from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, AI_TAILORS_PER_DAY, MAX_CV_MB
 from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
+from app.nlp.matcher import compute_match
 from app.database import get_db
 from app.security import require_profile_owner
 
@@ -212,3 +214,100 @@ def give_ai_consent(profile: models.Profile = Depends(require_profile_owner), db
     profile.ai_consent_at = profile.ai_consent_at or datetime.utcnow()
     db.commit()
     return {"ai_consent_at": profile.ai_consent_at}
+
+
+class TailorIn(BaseModel):
+    """Exactly one of: a job in our database, pasted text, or a link."""
+
+    job_id: int | None = None
+    text: str | None = Field(default=None, max_length=tailor.MAX_JOB_CHARS)
+    url: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _one_source(self):
+        given = [self.job_id is not None, bool((self.text or "").strip()), bool((self.url or "").strip())]
+        if sum(given) != 1:
+            raise ValueError("Give exactly one of job_id, text or url")
+        return self
+
+
+class TailorOut(BaseModel):
+    document: DocumentOut | None  # the saved tailored CV; None when AI wasn't used
+    ai_used: bool
+    reason: str  # as ImportOut.reason
+    missing_keywords: list[str]  # shown as "add only if true", never added by us
+    changes: list[str]
+    score_before: float
+    score_after: float | None
+
+
+def _scored_as(profile: models.Profile, data: CVData) -> SimpleNamespace:
+    """The profile as the matcher would see it with this CV as the base CV."""
+    copy = SimpleNamespace(name=profile.name, skills=profile.skills, education=profile.education,
+                           experience=profile.experience, interests=profile.interests, location=profile.location)
+    sync_profile(copy, data)
+    return copy
+
+
+# A plain def: the URL fetch and the LLM call block (see import_cv).
+@router.post("/{profile_id}/tailor", response_model=TailorOut)
+def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
+    """
+    Tailor the base CV to one job. With AI (consent, quota, a key) the result
+    is saved as a "tailored" document; without, only the keyword gap and the
+    current score come back, so the feature still helps.
+    """
+    base_doc = db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="base").first()
+    if base_doc is None:
+        raise HTTPException(status_code=409, detail="Make your CV in the My CV tab first.")
+    base = CVData.model_validate_json(base_doc.data)
+
+    job = None
+    if body.job_id is not None:
+        job = db.get(models.Job, body.job_id)
+        if job is None or not (job.description or "").strip():
+            raise HTTPException(status_code=404, detail="Job not found")
+        text = f"{job.title}\n{job.company}\n{job.description}"
+    elif (body.url or "").strip():
+        try:
+            text = jobtext.fetch_job_text(body.url)
+        except jobtext.JobTextError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    else:
+        text = body.text.strip()
+
+    job_like = SimpleNamespace(title=job.title if job else "", description=text, location=job.location if job else "")
+    before = compute_match(_scored_as(profile, base), job_like)
+    gap = before.missing_skills
+
+    if not llm.available():
+        reason = "no_ai"
+    elif profile.ai_consent_at is None:
+        reason = "no_consent"
+    elif (
+        _ai_calls_today(db, "tailor", profile.id) >= AI_TAILORS_PER_DAY
+        or _ai_calls_today(db, "tailor") >= AI_GLOBAL_DAILY_CAP
+    ):
+        reason = "quota"
+    else:
+        if db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="tailored").count() >= MAX_TAILORED:
+            raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
+        try:
+            result = tailor.tailor(base, text)
+        except llm.Unavailable:
+            reason = "ai_failed"
+        else:
+            title = f"CV for {job.title} at {job.company}" if job else "CV for a pasted job"
+            doc = models.CVDocument(
+                profile_id=profile.id, kind="tailored", title=title[:200], template=base_doc.template,
+                data=_dump(result.data), job_id=job.id if job else None, job_snapshot=text,
+            )
+            db.add(doc)
+            db.add(models.AIUsage(profile_id=profile.id, kind="tailor"))
+            db.commit()
+            after = compute_match(_scored_as(profile, result.data), job_like)
+            missing = list(dict.fromkeys([*result.missing_keywords, *after.missing_skills]))
+            return TailorOut(document=_out(doc), ai_used=True, reason="", missing_keywords=missing,
+                             changes=result.changes, score_before=before.overall_score, score_after=after.overall_score)
+    return TailorOut(document=None, ai_used=False, reason=reason, missing_keywords=gap, changes=[],
+                     score_before=before.overall_score, score_after=None)

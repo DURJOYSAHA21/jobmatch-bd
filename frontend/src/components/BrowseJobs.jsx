@@ -9,7 +9,7 @@ import { APPLIED_STAGES } from "./JobCard";
 import JobRow, { JobList } from "./JobRow";
 import ViewToggle, { useJobView } from "./ViewToggle";
 
-export default function BrowseJobs({ profile }) {
+export default function BrowseJobs({ profile, onTailor }) {
   const profileId = profile?.id;
   // Starts from the saved filters, minus the free-text search.
   const [filters, setFilters] = useState(() => ({ ...savedFilters(profile), q: "" }));
@@ -75,6 +75,7 @@ export default function BrowseJobs({ profile }) {
       status={shortlistMap[job.id]}
       onShortlist={profileId ? () => toggleShortlist(job.id) : null}
       onApplied={profileId ? () => setStatus(job.id, "applied") : null}
+      onTailor={onTailor}
     />
   );
 
@@ -144,7 +145,7 @@ export default function BrowseJobs({ profile }) {
 }
 
 // Facts, a short description and the actions; shared by the card and the list row.
-function JobDetails({ job, status, onShortlist, onApplied }) {
+function JobDetails({ job, status, onShortlist, onApplied, onTailor }) {
   const site = sourceName(job.source_url);
   return (
     <div className="flex flex-col gap-3">
@@ -191,6 +192,15 @@ function JobDetails({ job, status, onShortlist, onApplied }) {
               </button>
             )}
           </>
+        )}
+        {onTailor && job.description && (
+          <button
+            type="button"
+            onClick={() => onTailor(job)}
+            className="text-xs font-medium px-3 py-1.5 rounded-card border border-line text-muted hover:text-ink hover:border-ink transition-colors"
+          >
+            ✎ Tailor my CV
+          </button>
         )}
       </div>
     </div>

@@ -43,6 +43,8 @@ backend/app/
   accounts.py        email normalising, emailed link tokens, login limits, daily clean-up
   cvdoc.py           structured CV schema, cv_text, sync_profile (base CV → profile fields)
   cvimport.py        PDF/DOCX text, LLM structuring
+  tailor.py          tailor a CV to a job: LLM proposal + guards against invented skills/numbers
+  jobtext.py         job text from a URL: Greenhouse/Lever/Ashby APIs, blocklist, robots.txt, SSRF checks
   llm.py             OpenAI-compatible client (Groq); off without LLM_API_KEY
   google_auth.py     verify a Google ID token (google-auth)
   deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
@@ -64,7 +66,7 @@ frontend/src/
   App.jsx            profile restore from localStorage, Google sign-in, tabs
   deadline.js        "Closes in 3 days" labels (Asia/Dhaka dates)
   components/        LandingPage, ProfileForm, JobFeed, JobCard, BrowseJobs, Shortlist,
-                     GoogleSignInButton, DeadlineBadge, SavedCV
+                     GoogleSignInButton, DeadlineBadge, SavedCV, CVEditor, TailorPanel
 ```
 
 ## Rules
@@ -91,6 +93,10 @@ frontend/src/
   exception: it keeps closed jobs on purpose.
 - **Tests never call the LLM:** monkeypatch `llm.chat_json` and `llm.available` (see `tests/test_cv_import.py`).
   AI runs only with the user's `ai_consent_at` and within the `AIUsage` quotas.
+- **Tests never fetch URLs:** `tests/test_jobtext.py` fakes DNS and puts an `httpx.MockTransport` in `jobtext._transport`.
+- **Server-side fetches of user URLs go through `jobtext`** (SSRF checks). Never `httpx.get(user_url)` directly.
+- **Tailoring never changes employers, titles, dates or degrees**, and never adds a skill or number the base CV lacks
+  (`app/tailor.py`); `tests/test_tailor.py` pins each guard.
 - **Tests never call Google:** monkeypatch `auth.verify_google_credential`
   (see `tests/test_google_auth.py`).
 - Compare secrets with `secrets.compare_digest` on **bytes**. On `str` it

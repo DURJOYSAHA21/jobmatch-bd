@@ -70,6 +70,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 - `LoginAttempt` (failed logins, for the limits) and `SentEmail` (the daily email cap)
 - `CVDocument`: profile_id, title, kind (`base` | `tailored`), template, data (JSON, `app/cvdoc.py`), job_id, job_snapshot
 - `AIUsage`: profile_id, kind (`import` | `tailor`): the daily AI quotas; `Profile.ai_consent_at`
+- A tailored `CVDocument` keeps its job's text in `job_snapshot`; deleting the job sets `job_id` to NULL
 - `CVFile`: profile_id (one CV per profile), filename, size_bytes, content
   (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
@@ -88,6 +89,8 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 | Login limits and the email cap counted in Postgres | Both API workers share them | A few small tables to clean up daily |
 | The base CV is copied into the profile's fields on save | Matching, alerts and insights use the CV unchanged | Sections other than summary, experience, projects, education and skills don't reach matching |
 | AI only with a key, the user's consent and quota; otherwise raw text | The product works with AI off; no CV leaves without agreement | Import without AI means splitting text by hand |
+| Tailoring: the model proposes wording only; code copies facts and rejects new skills or numbers | A tailored CV must never claim what the person didn't write | A good rewrite that adds a true number is rejected; the user can add it by hand |
+| Job links read only through official job-board APIs or sites whose robots.txt allows us | Follow every site's terms; LinkedIn, Indeed, BDjobs and others are blocked outright | Users paste the text for many sites |
 | Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
 | Alembic migrations, run by the api container on start | The coming accounts, CV and tailoring tables need real migrations; revision 0001 equals the old Neon schema, so that database upgrades in place | One more step when changing models (AGENTS.md) |
@@ -110,7 +113,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
   A1 capacity in Mumbai (2026-12-06). The Oracle VM setup stays ready for when capacity frees up (DEPLOY.md).
   The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 282 pytest tests plus 28 frontend tests, run by GitHub Actions with a frontend build.
+- **Tests:** 330 pytest tests plus 31 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** email/password with a confirmation email, or Google (CHANGES.md steps 7 and 12).
   Profiles from before accounts still open with their browser token and show a banner.
 - **License:** AGPL-3.0.

@@ -16,7 +16,7 @@ const BAR = { teal: "bg-teal", amber: "bg-amber", coral: "bg-coral" };
 // Stages that mean the person already applied (tracked under Applications).
 export const APPLIED_STAGES = { applied: "Applied", interview: "Interview", offer: "Offer", rejected: "Rejected" };
 
-export default function JobCard({ match, onShortlist, shortlistStatus, flat = false }) {
+export default function JobCard({ match, onShortlist, shortlistStatus, onTailor = null, flat = false }) {
   const [expanded, setExpanded] = useState(false);
   const { job, overall_score, breakdown, matched_skills, missing_skills, explanation } = match;
   const site = sourceName(job.source_url);
@@ -133,6 +133,15 @@ export default function JobCard({ match, onShortlist, shortlistStatus, flat = fa
           Not interested
         </button>
           </>
+        )}
+        {onTailor && job.description && (
+          <button
+            type="button"
+            onClick={() => onTailor(job)}
+            className="text-xs font-medium px-3 py-1.5 rounded-card border border-line text-muted hover:text-ink hover:border-ink transition-colors"
+          >
+            ✎ Tailor my CV
+          </button>
         )}
         <button
           type="button"

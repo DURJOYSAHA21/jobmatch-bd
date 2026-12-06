@@ -74,3 +74,10 @@ def test_start_up_migration_builds_an_empty_database(tmp_path):
     url = f"sqlite:///{(tmp_path / 'new.db').as_posix()}"
     migrate.run(url)
     assert set(inspect(create_engine(url)).get_table_names()) - {"alembic_version"} == set(Base.metadata.tables)
+
+
+def test_deleting_a_job_keeps_its_tailored_cvs(tmp_path):
+    cfg, url = _upgrade(tmp_path)
+    fks = inspect(create_engine(url)).get_foreign_keys("cv_documents")
+    job_fk = next(fk for fk in fks if fk["referred_table"] == "jobs")
+    assert job_fk["options"].get("ondelete") == "SET NULL"

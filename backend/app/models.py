@@ -244,7 +244,8 @@ class CVDocument(Base):
     kind: Mapped[str] = mapped_column(String(20), default="base")  # base | tailored
     template: Mapped[str] = mapped_column(String(20), default="classic")  # classic | modern
     data: Mapped[str] = mapped_column(Text)  # CVData as JSON
-    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id"), nullable=True)
+    # SET NULL: removing a job (compliance purge, /jobs/clear) keeps the tailored CV.
+    job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
     # The job text a tailored CV was made for, kept even if the job goes away.
     job_snapshot: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

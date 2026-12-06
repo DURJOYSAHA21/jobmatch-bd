@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api";
 import {
+  addSkill,
   FIELD_LABELS,
   moveAt,
   newItem,
@@ -12,6 +13,7 @@ import {
   SPECIAL_LABELS,
 } from "../cvedit";
 import CVPreview from "./CVPreview";
+import TailorPanel, { TailorResult } from "./TailorPanel";
 
 const input =
   "w-full bg-surface2 border border-line rounded-card px-2.5 py-1.5 text-sm text-ink " +
@@ -30,10 +32,13 @@ const IMPORT_NOTES = {
   "": "AI sorted your CV into sections. Check every part against your file before saving: AI can make mistakes.",
 };
 
-/** The CV tab: create (import or blank), then edit with a live preview and autosave. */
-export default function CVEditor({ profile, onProfileChange }) {
+/** The CV tab: create (import or blank), then edit with a live preview and autosave; tailor copies for jobs. */
+export default function CVEditor({ profile, onProfileChange, tailorJob = null, onClearTailorJob = () => {} }) {
   const [loading, setLoading] = useState(true);
   const [doc, setDoc] = useState(null); // the saved base CV
+  const [docs, setDocs] = useState([]); // summaries: the base and the tailored copies
+  const [current, setCurrent] = useState(null); // the document in the editor (full)
+  const [result, setResult] = useState(null); // the last tailoring, shown above its document
   const [draft, setDraft] = useState(null); // { data, note } before the first save
   const [askConsent, setAskConsent] = useState(null); // the file waiting for an answer
   const [busy, setBusy] = useState(false);
@@ -44,14 +49,57 @@ export default function CVEditor({ profile, onProfileChange }) {
     api
       .listCVs(profile.id)
       .then(async (docs) => {
+        setDocs(docs);
         const base = docs.find((d) => d.kind === "base");
-        if (base) setDoc(await api.getCV(profile.id, base.id));
+        if (base) {
+          const full = await api.getCV(profile.id, base.id);
+          setDoc(full);
+          setCurrent(full);
+        }
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, [profile.id]);
 
   const refreshProfile = async () => onProfileChange(await api.getProfile(profile.id));
+
+  // Always load from the server: the editor kept its own copy while it was open.
+  const pick = async (id) => {
+    setError(null);
+    try {
+      const full = await api.getCV(profile.id, id);
+      if (full.kind === "base") setDoc(full);
+      setCurrent(full);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // A job picked on another tab ("Tailor my CV") is tailored from the base CV.
+  useEffect(() => {
+    if (tailorJob && doc && current?.kind !== "base") pick(doc.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tailorJob]);
+
+  const tailored = async (res) => {
+    setResult(res);
+    onClearTailorJob();
+    setDocs(await api.listCVs(profile.id));
+    setDoc(await api.getCV(profile.id, doc.id));
+    setCurrent(res.document);
+  };
+
+  const removeCurrent = async () => {
+    if (!window.confirm(`Delete "${current.title}"? This can't be undone.`)) return;
+    try {
+      await api.deleteCVDocument(profile.id, current.id);
+      setDocs(docs.filter((d) => d.id !== current.id));
+      setCurrent(doc);
+      setResult(null);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
 
   const runImport = async (file) => {
     setBusy(true);
@@ -104,7 +152,10 @@ export default function CVEditor({ profile, onProfileChange }) {
     setBusy(true);
     setError(null);
     try {
-      setDoc(await api.createCV(profile.id, { title: "My CV", data: draft.data, template: "classic" }));
+      const saved = await api.createCV(profile.id, { title: "My CV", data: draft.data, template: "classic" });
+      setDoc(saved);
+      setCurrent(saved);
+      setDocs([saved]);
       setDraft(null);
       await refreshProfile();
     } catch (err) {
@@ -185,11 +236,62 @@ export default function CVEditor({ profile, onProfileChange }) {
     );
   }
 
-  return <SavedEditor profileId={profile.id} doc={doc} onSaved={refreshProfile} />;
+  const showResult = result && current && result.document.id === current.id;
+  return (
+    <div className="flex flex-col gap-4">
+      {docs.length > 1 && (
+        <div className="flex flex-wrap items-center gap-3 print:hidden">
+          <label className="text-xs text-muted" htmlFor="cv-pick">
+            CV
+          </label>
+          <select
+            id="cv-pick"
+            value={current.id}
+            onChange={(e) => pick(Number(e.target.value))}
+            className="bg-surface2 border border-line rounded-card px-2 py-1 text-sm text-ink max-w-xs"
+          >
+            {docs.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.kind === "base" ? "My CV (used for matching)" : d.title}
+              </option>
+            ))}
+          </select>
+          {current.kind === "tailored" && (
+            <button type="button" className={smallBtn} onClick={removeCurrent}>
+              Delete this tailored CV
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p className="text-sm text-coral">{error}</p>}
+      {current.kind === "base" && (
+        <TailorPanel
+          profile={profile}
+          job={tailorJob}
+          onClearJob={onClearTailorJob}
+          onTailored={tailored}
+          onProfileChange={onProfileChange}
+        />
+      )}
+      <SavedEditor
+        key={current.id}
+        profileId={profile.id}
+        doc={current}
+        onSaved={current.kind === "base" ? refreshProfile : () => {}}
+        top={
+          showResult
+            ? (data, setData) => (
+                <TailorResult result={result} base={doc.data} data={data} onAdd={(w) => setData(addSkill(data, w))} />
+              )
+            : null
+        }
+      />
+    </div>
+  );
 }
 
 /** Edits the saved CV; saves 1 s after the last change. */
-function SavedEditor({ profileId, doc, onSaved }) {
+function SavedEditor({ profileId, doc, onSaved, top = null }) {
   const [data, setData] = useState(doc.data);
   const [template, setTemplate] = useState(doc.template);
   const [status, setStatus] = useState("Saved");
@@ -239,6 +341,7 @@ function SavedEditor({ profileId, doc, onSaved }) {
           Print / Save as PDF
         </button>
       </div>
+      {top && top(data, setData)}
       <EditorLayout data={data} template={template} onChange={setData} />
     </div>
   );

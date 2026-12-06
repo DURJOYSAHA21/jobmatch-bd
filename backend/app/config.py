@@ -96,15 +96,17 @@ MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))
 # Gmail sends about 500 a day; alert and reminder digests stop at this many.
 EMAIL_DAILY_CAP = int(os.getenv("EMAIL_DAILY_CAP", "400"))
 
-# AI features (CV import now, tailoring later): an OpenAI-compatible API,
+# AI features (CV import and tailoring): an OpenAI-compatible API,
 # Groq by default. Empty LLM_API_KEY = AI off; the features fall back.
 # Before setting the key: read the provider's terms and turn on Zero Data
 # Retention (DEPLOY.md). Never use a provider that trains on users' CVs.
 LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
+# gpt-oss-20b: on Groq's self-serve plans with JSON output (Groq's models page, 2026-12-06).
+LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
 AI_IMPORTS_PER_DAY = int(os.getenv("AI_IMPORTS_PER_DAY", "2"))
-# All users together, per day: keep it below the provider's free limit.
+AI_TAILORS_PER_DAY = int(os.getenv("AI_TAILORS_PER_DAY", "3"))
+# All users together, per day and per feature: keep it below the provider's free limit.
 AI_GLOBAL_DAILY_CAP = int(os.getenv("AI_GLOBAL_DAILY_CAP", "500"))
 
 # Secret for admin-only endpoints (DELETE /jobs/clear, /match/debug/self-check),

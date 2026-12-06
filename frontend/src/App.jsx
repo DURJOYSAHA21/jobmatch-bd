@@ -22,6 +22,12 @@ export default function App() {
   const [editing, setEditing] = useState(false);
   const [showManualEntry, setShowManualEntry] = useState(false);
   const [tab, setTab] = useState("feed");
+  // A job picked with "Tailor my CV": the CV tab opens with it.
+  const [tailorJob, setTailorJob] = useState(null);
+  const tailorFor = (job) => {
+    setTailorJob(job);
+    setTab("cv");
+  };
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // True right after a Google sign-in created a new, empty profile: show the
   // CV upload / form before the dashboard.
@@ -432,9 +438,16 @@ export default function App() {
             tab === "cv" ? "max-w-7xl" : "max-w-4xl"
           }`}
         >
-          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} />}
-          {tab === "all" && <BrowseJobs profile={profile} />}
-          {tab === "cv" && <CVEditor profile={profile} onProfileChange={setProfile} />}
+          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} onTailor={tailorFor} />}
+          {tab === "all" && <BrowseJobs profile={profile} onTailor={tailorFor} />}
+          {tab === "cv" && (
+            <CVEditor
+              profile={profile}
+              onProfileChange={setProfile}
+              tailorJob={tailorJob}
+              onClearTailorJob={() => setTailorJob(null)}
+            />
+          )}
           {tab === "applications" && <Applications profileId={profile.id} />}
           {tab === "insights" && <Insights profile={profile} />}
         </main>

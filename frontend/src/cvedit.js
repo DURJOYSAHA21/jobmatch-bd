@@ -59,3 +59,40 @@ function newId() {
 export function newSection(type) {
   return { id: newId(), type, heading: SECTION_TYPES[type].label, visible: true, items: [newItem()] };
 }
+
+/** Add a skill the user confirmed (a "missing keyword") to the CV, unless it's there already. */
+export function addSkill(data, skill) {
+  const index = data.sections.findIndex((s) => s.type === "skills");
+  if (index === -1) {
+    const section = newSection("skills");
+    section.items[0].text = skill;
+    return { ...data, sections: [...data.sections, section] };
+  }
+  const section = data.sections[index];
+  const item = section.items[0] ?? newItem();
+  const names = item.text.split(",").map((s) => s.trim()).filter(Boolean);
+  if (names.some((n) => n.toLowerCase() === skill.toLowerCase())) return data;
+  const items = section.items.length ? replaceAt(section.items, 0, { ...item, text: [...names, skill].join(", ") })
+    : [{ ...item, text: skill }];
+  return { ...data, sections: replaceAt(data.sections, index, { ...section, items }) };
+}
+
+function cvLines(data) {
+  return data.sections
+    .filter((s) => s.visible)
+    .flatMap((s) => [s.heading, ...s.items.flatMap((i) => [i.title, i.org, i.text, ...i.bullets])])
+    .map((l) => (l ?? "").trim())
+    .filter(Boolean);
+}
+
+/** Two columns for "compare with my CV": every line, with `changed` on lines the other CV doesn't have. */
+export function lineDiff(base, tailored) {
+  const a = cvLines(base);
+  const b = cvLines(tailored);
+  const inA = new Set(a);
+  const inB = new Set(b);
+  return {
+    before: a.map((text) => ({ text, changed: !inB.has(text) })),
+    after: b.map((text) => ({ text, changed: !inA.has(text) })),
+  };
+}

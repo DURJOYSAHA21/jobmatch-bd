@@ -661,3 +661,39 @@ September 2025), has no background workers, and its Postgres expires after 30 da
 
 - Free hosts restrict outbound SMTP. An HTTPS email API works anywhere.
 - Keeping the schedule in the database (`fetch_runs`) let a cron job replace the worker with one endpoint.
+
+## Step 15: Tailor my CV for a job (2026-12-06)
+
+### Why
+
+The core feature of the launch plan (design doc §7.3): one click to fit the base CV to a job, without the CV ever
+claiming something the person didn't write.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/tailor.py` | Prompt (job and CV marked as untrusted data); the model returns only a summary, bullets per experience/project item, a skill order, missing keywords and notes. Guards: facts are copied from the base CV; a skill not on the CV goes to missing keywords; a summary or item that adds a skill or a number is dropped |
+| `backend/app/jobtext.py` | Job text from a link: Greenhouse, Lever and Ashby through their public APIs; other sites only if not blocked and robots.txt allows; SSRF checks (public IPs only, ports 80/443, 3 redirects re-checked, 5 s, 2 MB) |
+| `backend/app/routers/cv.py` | `POST /cv/{id}/tailor` (`job_id`, `text` or `url`): consent, 3 a day (`AI_TAILORS_PER_DAY`), the 20-copy limit checked before the AI call; saves a `tailored` document; before/after match score. Without AI: the keyword gap and score |
+| `backend/app/models.py`, migration 0005 | `cv_documents.job_id` `ON DELETE SET NULL` (0005 was never deployed, so it was edited in place) |
+| `backend/app/config.py`, env examples | `AI_TAILORS_PER_DAY`; default `LLM_MODEL` is `openai/gpt-oss-20b` (Groq's models page now lists llama-3.3-70b-versatile as Enterprise) |
+| `frontend/src/components/TailorPanel.jsx`, `CVEditor.jsx`, `cvedit.js` | Tailor panel (paste, link or a job from the lists), consent once, result with score change, notes, "add only if true" keywords, compare with the base CV; switch between the base and tailored CVs, delete a tailored one |
+| `JobCard.jsx`, `BrowseJobs.jsx`, `JobFeed.jsx`, `App.jsx`, `api.js` | "Tailor my CV" on every job opens the CV tab with that job |
+
+### Tested
+
+- `python -m pytest`: 330 passed. `npm test`: 31 passed. `npm run build` works.
+- Each guard has a test that feeds the fake model an invented title, skill or number. The FK test failed on the old
+  migration and passes on the new one.
+- Not run: a real Groq call, a real job URL.
+
+### Groq terms (read 2026-12-06)
+
+Services Agreement §4.2: Groq may not train on inputs or outputs. "Your data" page: no retention by default, and all
+customers may turn on Zero Data Retention. Nothing read forbids production use on the free plan, but the AI Policy
+page wasn't read and free-plan limits weren't shown publicly. Read both in the Groq console before setting `LLM_API_KEY`.
+
+### Learned
+
+- Letting the model return only wording, and copying facts in code, removes a whole class of fabrication checks.
