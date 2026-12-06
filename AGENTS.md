@@ -9,13 +9,13 @@ the product is and *why* it's built this way; this file is *how* to work on it.
 JobMatch BD ranks tech jobs in Bangladesh against a job seeker's profile or
 PDF CV and explains every score. **Backend:** FastAPI + SQLAlchemy in
 `backend/`, with the NLP code in `backend/app/nlp/`. **Frontend:** React +
-Vite + Tailwind in `frontend/`. **Production:** Vercel (frontend), Render
-(API), Neon Postgres. **Local:** SQLite.
+Vite + Tailwind in `frontend/`. **Production:** Cloudflare Pages (frontend); one Oracle
+Always Free Arm VM with Docker Compose (Caddy, API, worker, Postgres). **Local:** SQLite.
 
 ## Commands
 
 All backend commands run from `backend/` with Python **3.11**, the same as
-Render (`.python-version` is 3.11.9). The pinned spaCy 3.8.2 fails to install
+the Docker image (`.python-version` is 3.11.9). The pinned spaCy 3.8.7 (3.8.5+ is the first with Arm Linux wheels) fails to install
 on the newest Python versions (checked on 3.14).
 
 | Task | Command |
@@ -45,7 +45,8 @@ backend/app/
   schemas.py         Pydantic request/response models
   routers/           auth (Google sign-in), profile, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
-  fetchers/          linkedin, jsearch, bdjobs, manager (dedupe + insert + alerts)
+  fetchers/          jsearch, manager (dedupe + insert + alerts, daily_maintenance)
+  worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
   notifications/     email digests for new matching jobs
   seed_data/         16 hand-written sample jobs
 backend/alembic/     schema migrations (alembic upgrade head)
@@ -87,7 +88,7 @@ frontend/src/
 ### Code
 
 - **Never import `fastembed` at module level.** The
-  import takes several seconds, and Render needs the port open before that.
+  import takes several seconds, and the API should answer before that.
   `embeddings._get_model()` imports lazily; keep it that way.
 - **Changing the schema:** change `models.py`, then from `backend/` run
   `alembic revision --autogenerate -m "<what>"`, read the generated file
@@ -119,18 +120,17 @@ frontend/src/
 1. `python -m pytest` passes and `npm run build` works.
 2. Tried to break it: wrong input, wrong user, missing header, odd bytes.
 3. A new step in **CHANGES.md**: why, what changed (file table), tested, learn.
-4. README / DEPLOY.md / `.env.example` / `render.yaml` updated if behaviour
+4. README / DEPLOY.md / `.env.example` (root and `backend/`) / `docker-compose.yml` updated if behaviour
    or env vars changed.
 5. A commit message in plain English saying what changed and why.
 
 ## Gotchas
 
-- **Cold starts:** the API is on Render's free plan. The first request after
-  ~15 idle minutes takes about a minute.
+- **Server:** Oracle's Ubuntu images block ports 80/443 in iptables as well as in the
+  security list (DEPLOY.md step 1). Only the `api` container runs migrations;
+  the `worker` waits for it to be healthy.
 - **CORS** errors appear in the browser as a bare "Failed to fetch". Check
   `CORS_ORIGINS` (startup logs print the parsed list).
-- **LinkedIn jobs** only have title, company and location (no description),
-  so they mostly match on the title.
-- **The fetch cooldown** is in-process memory: it resets on restart and isn't
-  shared between multiple workers.
+- **Job sources:** only official APIs whose terms allow this use (design doc §6).
+  Never add a scraper or a browser-like User-Agent; use `config.USER_AGENT`.
 - **Windows:** `cp` in the README is for bash/PowerShell; in cmd use `copy`.

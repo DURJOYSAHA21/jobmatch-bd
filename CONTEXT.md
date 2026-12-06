@@ -29,9 +29,9 @@ Bangladeshi cities or remote.
    summary and the 5 signal scores.
 4. **Act:** shortlist or hide jobs, open the original posting, browse and
    search all jobs.
-5. **Stay updated:** new jobs can be fetched (LinkedIn public listings,
-   JSearch API, BDjobs). Profiles with an email get a digest of new jobs
-   scoring 50 or more, if SMTP is configured.
+5. **Stay updated:** a worker process fetches new jobs from the JSearch API
+   on a schedule. Profiles with an email get a digest of new jobs scoring 50
+   or more, if SMTP is configured.
 
 ## How matching works
 
@@ -51,15 +51,15 @@ Python, so it always agrees with the score.
 ## Architecture
 
 ```
-React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
-                                              ├─ NLP: extractor, embeddings (lazy), matcher
-                                              ├─ fetchers ──▶ LinkedIn / JSearch / BDjobs
-                                              ├─ notifications ──▶ SMTP
-                                              └─ SQLAlchemy ──▶ Neon Postgres (SQLite locally)
+React (Cloudflare Pages) ──HTTPS + X-Profile-Token──▶ Caddy ──▶ FastAPI (api container)
+                                                         ├─ NLP: extractor, embeddings (lazy), matcher
+                                                         └─ SQLAlchemy ──▶ Postgres 16 (container; SQLite locally)
+worker container (python -m app.worker) ──▶ JSearch API, SMTP (Gmail), same Postgres
+All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to Oracle Object Storage.
 ```
 
 **Data model** (`backend/app/models.py`):
-- `Job`: title, company, description, location, source_url, created_at,
+- `Job`: title, company, description, location, source_url, source (`jsearch` | `seed` | `legacy`), created_at,
   deadline (nullable), last_seen_at (last fetch that still listed it)
 - `Profile`: name, email (alerts opt-in), education, skills (comma text),
   interests, experience, location, access_token_hash, google_sub,
@@ -68,6 +68,7 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 - `CVFile`: profile_id (one CV per profile), filename, size_bytes, content
   (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
+- `FetchRun`: source, started_at, finished_at, result, error (the worker's schedule and log)
 
 ## Key decisions and why
 
@@ -77,39 +78,36 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 | Explanations by rules, not an LLM | Free, instant, deterministic, never contradicts the score; easy to defend in an interview | Less natural wording |
 | spaCy `PhraseMatcher` + taxonomy, not a trained NER model | No model download, predictable, handles aliases | Only knows the ~55 listed skills |
 | `all-MiniLM-L6-v2` | Small (~80 MB), CPU-friendly, good enough for short texts | Runs on fastembed (ONNX Runtime): PyTorch peaked near 700 MB and crashed the 512 MB free plan |
-| Model loaded lazily in a background thread | Render must see the port open fast; loading the model takes seconds | The first match after a cold start can be slow |
+| Model loaded lazily in a background thread | The API should answer at once; loading the model takes seconds | The first match after a restart can be slow |
 | No user accounts; a secret token per profile | Zero-friction demo (no sign-up), but still private: only the creating browser can use a profile | Clearing browser storage loses the profile; no cross-device login |
 | Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
-| Schema changes in `_ensure_schema()`, not Alembic | Only a few columns so far; nothing extra to run on deploy | Doesn't scale to complex migrations |
+| Alembic migrations, run by the api container on start | The coming accounts, CV and tailoring tables need real migrations; revision 0001 equals the old Neon schema, so that database upgrades in place | One more step when changing models (AGENTS.md) |
+| Only official job APIs; scrapers removed | The product must follow every source's terms; LinkedIn and BDjobs forbid automated collection | Far fewer Bangladesh jobs until more licensed sources are added |
+| One Oracle Always Free VM + Docker Compose, not Render | Render's 512 MB plan slept after 15 minutes; the VM has 2 OCPU / 12 GB at $0 | One machine; Oracle may reclaim it if idle 7 days, so backups and a rebuild runbook (DEPLOY.md) matter |
+| Worker schedule kept in `fetch_runs`, not memory | Restarts must not fetch early and spend the RapidAPI quota | One more table |
 | SQLite locally, Postgres in production | No setup to run locally | Small SQL differences possible; keep queries in SQLAlchemy |
 | Google sign-in alongside anonymous profiles, not instead | Nobody is forced to make an account to try it; signing in later keeps the browser's profile | Two ways in to keep secure |
 | Token per signed-in browser (`login_tokens`), not one per profile | Signing out on the laptop doesn't sign out the phone | One more table |
 | Google email kept apart from the alerts email | Signing in must not subscribe anyone to emails | The user types their alert email even though Google knows it |
 | CV PDFs stored in Postgres, not on disk or S3 | Render's free disk is wiped on every deploy; no extra service or keys | Neon's free tier is 0.5 GB, roughly a few thousand CVs; move to object storage beyond that |
 | Hide closed jobs by filtering, not deleting | Shortlists keep a record of jobs applied to; a re-posted job can reopen | Old rows stay in the database |
-| Jobs without a deadline expire by "last seen", not "created" | A LinkedIn job still listed weeks later is still open | Needs fetches to keep them; no fetches for 45 days hides them all |
+| Jobs without a deadline expire by "last seen", not "created" | A job still listed weeks later is still open | Needs fetches to keep them; no fetches for 45 days hides them all |
 | Ingestion kept separate from matching | Data sources can change without touching the NLP | — |
 
-## Current state (2026-11-25)
+## Current state (2026-12-06)
 
-- **Live:** <https://jobmatch-bd.vercel.app> (API: <https://jobmatch-bd.onrender.com>).
-  About 100 jobs, mostly from LinkedIn's public listings plus the 16 samples.
-- **Tests:** 115 pytest tests (NLP and scoring, API flow, admin protection, profile
-  privacy, Google sign-in, job deadlines, CV storage), run by GitHub Actions together with
-  a frontend build.
-- **Accounts:** optional Google sign-in (CHANGES.md step 7); needs
-  `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` set to switch on.
-- **Security:** see CHANGES.md steps 2–3 (admin key, fetch cooldown,
-  per-profile tokens).
+- **Moving:** from Render + Neon + Vercel to one Oracle Cloud Always Free VM + Cloudflare Pages
+  (DEPLOY.md). The old live site was <https://jobmatch-bd.vercel.app>.
+- **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
+- **Tests:** 202 pytest tests plus 18 frontend tests, run by GitHub Actions with a frontend build.
+- **Accounts:** optional Google sign-in (CHANGES.md step 7). Email/password accounts are next
+  (design doc `docs/superpowers/specs/2026-12-06-product-launch-design.md`).
+- **License:** AGPL-3.0.
 
 ## Known limitations
 
-- **Scraping:** LinkedIn and BDjobs don't offer a public API for this, and
-  their terms restrict automated collection. Those fetchers are for
-  learning; a real product needs an official or licensed feed.
-- **Thin LinkedIn data:** LinkedIn jobs have no description text, so most
-  signals have little to work with.
+- **Few sources:** only JSearch's free quota (about 200 requests a month) is live.
 - **Performance:** embeddings are recomputed for every match request (cached
   in memory only). That's fine for ~100 jobs; precompute and store them for
   thousands.
@@ -117,14 +115,12 @@ React (Vercel) ──HTTPS + X-Profile-Token──▶ FastAPI (Render)
 - **Accounts are Google-only:** no email/password sign-in.
 - **Unverified emails:** alert emails aren't verified, so someone could
   enter another person's address. Add confirmation before relying on alerts.
-- **Single process:** the fetch cooldown is in memory.
 - **Narrow scope:** tech/CS jobs only.
 
 ## Possible next steps
 
-1. Precompute job embeddings when jobs are saved (a vector column, or pgvector on Neon).
+1. The plan in `docs/superpowers/specs/2026-12-06-product-launch-design.md`: accounts, CV editor, CV tailoring, more licensed sources, landing page.
 2. Email confirmation (double opt-in) and an unsubscribe link for alerts.
-3. An official job feed to replace scraping.
-4. Learn the weights from shortlist / not-interested feedback.
-5. Skill-gap view: the most-requested skills the user is missing across their top matches.
-6. Expand beyond tech (taxonomy per category).
+3. Learn the weights from shortlist / not-interested feedback.
+4. Skill-gap view: the most-requested skills the user is missing across their top matches.
+5. Expand beyond tech (taxonomy per category).

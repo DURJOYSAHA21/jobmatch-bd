@@ -492,3 +492,56 @@ of applications made on other sites, or show what the market wants.
   applied, filter to remote (20 → 16 matches), save filters (stored on the server),
   notes save, stage change, remove, theme switch. Checked both themes and 390 px width.
 
+
+---
+
+## Step 11: Follow every source's terms, AGPL-3.0, and move to an Oracle VM (2026-12-06)
+
+### Why
+
+JobMatch BD is becoming a product (design doc
+`docs/superpowers/specs/2026-12-06-product-launch-design.md`). A product
+must stay inside every third party's terms, and must run at zero hosting
+cost. The LinkedIn and BDjobs scrapers broke those sites' terms and faked a
+Chrome User-Agent. Render's free plan (512 MB, sleeps after 15 minutes) and
+Vercel's Hobby plan (non-commercial only) don't fit a product either.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/fetchers/linkedin.py`, `bdjobs.py`, `scripts/check_linkedin_scrape.py`, `tests/test_linkedin_details.py` | Deleted |
+| `backend/app/fetchers/manager.py` | JSearch only; stores each job's `source`; new `daily_maintenance()` |
+| `backend/app/compliance.py` | `purge_scraped_jobs()`, run at start-up: deletes scraped jobs, strips tracked ones to title/company/link and marks them `legacy` |
+| `backend/app/deadlines.py` | `open_jobs_filter()` hides `legacy` jobs |
+| `backend/app/config.py` | Honest `USER_AGENT` (`JobMatchBD/1.0 (+SITE_URL/about)`), `JSEARCH_EVERY_HOURS`, `WORKER_TICK_SECONDS`; CORS defaults for `jobmatch-bd.pages.dev`; `MAX_LINKEDIN_DETAILS` and `FETCH_COOLDOWN_MINUTES` removed |
+| `backend/alembic/` | Migrations: 0001 = the old Neon schema, 0002 `jobs.source`, 0003 `fetch_runs`. `_ensure_schema()` removed |
+| `backend/app/worker.py`, `models.FetchRun` | Scheduler process; schedule kept in the database |
+| `backend/app/routers/jobs.py`, `frontend/src/components/JobFeed.jsx`, `api.js` | `POST /jobs/fetch` is admin-only; the "Fetch jobs" buttons are gone |
+| `backend/Dockerfile`, `docker-entrypoint.sh`, `docker-compose.yml`, `deploy/Caddyfile`, `.env.example` | Caddy + API + worker + Postgres; model baked into the image; only the api migrates |
+| `deploy/backup.sh`, `deploy/restore.sh`, `.github/workflows/uptime.yml` | Nightly backups to Oracle Object Storage, restore (stamps a pre-Alembic dump at 0001), uptime ping |
+| `LICENSE`, `frontend/src/components/SourceFooter.jsx` | AGPL-3.0; every page links to the source code |
+| `render.yaml`, `frontend/vercel.json`, `.github/workflows/refresh-jobs.yml` | Deleted |
+| README, CONTEXT, AGENTS, DEPLOY | Rewritten for the new hosting and sources |
+
+### Tested
+
+- `python -m pytest`: 202 passed. `npm test`: 18 passed. `npm run build` works.
+- New tests failed first: scrapers gone, honest User-Agent, purge (delete, strip, idempotent),
+  legacy jobs hidden from Browse/Matches but kept in the tracker, migrations equal the models,
+  a pre-Alembic database upgrades, worker schedule survives a restart, worker records errors,
+  visitors get 403 on `POST /jobs/fetch`.
+- Docker (x86, locally): `docker compose up -d --build`. The API is healthy behind Caddy over HTTPS,
+  migrations reach 0003, and the worker records its first maintenance run. The model loads with `--network none`.
+- Restore drill: backup → `down -v` → restore gives the same job count. A pre-Alembic dump
+  (with one LinkedIn job) restores, is stamped 0001, upgrades to 0003, and the purge deletes that job.
+
+### Learned
+
+- `restore.sh` first used `docker compose start`, which fails on a fresh VM where the containers don't exist yet.
+  The restore drill caught it, and it now uses `up -d`.
+- Python in Docker buffers stdout when there's no terminal, so the worker's log was empty: `PYTHONUNBUFFERED=1`.
+- Oracle halved the Always Free Arm allowance to 2 OCPU / 12 GB on 2026-06-15. Older guides saying 4 / 24 are out of date.
+- spaCy 3.8.2 has no prebuilt wheel for Arm Linux, so the image tried to compile it from source,
+  which fails without a C++ compiler. 3.8.5 is the first 3.8 release with aarch64 wheels, so it's now pinned at 3.8.7.
+  `pip download --platform manylinux2014_aarch64 --only-binary=:all:` checks every dependency in seconds.
