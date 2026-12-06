@@ -95,7 +95,7 @@ the score.
 | Backend | Python 3.11, FastAPI, SQLAlchemy, Pydantic |
 | NLP | fastembed (`all-MiniLM-L6-v2` on ONNX Runtime), spaCy `PhraseMatcher`, pdfplumber |
 | Job fetching | httpx (official APIs only), a worker process on a schedule |
-| Database | PostgreSQL 16 in production (Docker), Alembic migrations; SQLite file for local development |
+| Database | PostgreSQL 17 in production (Docker), Alembic migrations; SQLite file for local development |
 | Frontend | React, Vite, Tailwind CSS |
 | Hosting | Cloudflare Pages (frontend); one Oracle Cloud Always Free Arm VM with Docker Compose: Caddy, API, worker, Postgres |
 

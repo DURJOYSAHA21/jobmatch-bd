@@ -519,14 +519,14 @@ Vercel's Hobby plan (non-commercial only) don't fit a product either.
 | `backend/app/worker.py`, `models.FetchRun` | Scheduler process; schedule kept in the database |
 | `backend/app/routers/jobs.py`, `frontend/src/components/JobFeed.jsx`, `api.js` | `POST /jobs/fetch` is admin-only; the "Fetch jobs" buttons are gone |
 | `backend/Dockerfile`, `docker-entrypoint.sh`, `docker-compose.yml`, `deploy/Caddyfile`, `.env.example` | Caddy + API + worker + Postgres; model baked into the image; only the api migrates |
-| `deploy/backup.sh`, `deploy/restore.sh`, `.github/workflows/uptime.yml` | Nightly backups to Oracle Object Storage, restore (stamps a pre-Alembic dump at 0001), uptime ping |
+| `deploy/backup.sh`, `deploy/restore.sh`, `.github/workflows/uptime.yml` | Nightly backups to Oracle Object Storage, restore into an emptied schema (stamps a pre-Alembic dump at 0001), uptime ping |
 | `LICENSE`, `frontend/src/components/SourceFooter.jsx` | AGPL-3.0; every page links to the source code |
 | `render.yaml`, `frontend/vercel.json`, `.github/workflows/refresh-jobs.yml` | Deleted |
 | README, CONTEXT, AGENTS, DEPLOY | Rewritten for the new hosting and sources |
 
 ### Tested
 
-- `python -m pytest`: 202 passed. `npm test`: 18 passed. `npm run build` works.
+- `python -m pytest`: 204 passed. `npm test`: 18 passed. `npm run build` works.
 - New tests failed first: scrapers gone, honest User-Agent, purge (delete, strip, idempotent),
   legacy jobs hidden from Browse/Matches but kept in the tracker, migrations equal the models,
   a pre-Alembic database upgrades, worker schedule survives a restart, worker records errors,
@@ -545,3 +545,11 @@ Vercel's Hobby plan (non-commercial only) don't fit a product either.
 - spaCy 3.8.2 has no prebuilt wheel for Arm Linux, so the image tried to compile it from source,
   which fails without a C++ compiler. 3.8.5 is the first 3.8 release with aarch64 wheels, so it's now pinned at 3.8.7.
   `pip download --platform manylinux2014_aarch64 --only-binary=:all:` checks every dependency in seconds.
+- Final review caught two bugs that the first drill missed:
+  - The purge picked jobs by domain, but JSearch's apply links are often on linkedin.com.
+    It now only touches rows from before `jobs.source` existed.
+  - `pg_restore --clean` only drops what is in the dump. Restoring over a running stack
+    (the runbook's order) kept the new `alembic_version`, so the old data never got `jobs.source`.
+    `restore.sh` now empties the schema first, and the drill was re-run in the runbook's order.
+- Postgres moved to 17, so dumps from a Postgres 17 Neon project restore. Backups are written to a private temp
+  directory, never the repo, and are deleted even when the upload fails. `*.dump.gz` is git-ignored.

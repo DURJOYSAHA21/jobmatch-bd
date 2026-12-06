@@ -36,3 +36,7 @@ Thumbs.db
 *.log
 .vercel/
 .superpowers/
+
+# Database dumps (they contain user data)
+*.dump
+*.dump.gz

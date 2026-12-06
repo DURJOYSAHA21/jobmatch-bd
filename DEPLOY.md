@@ -4,7 +4,7 @@ Everything runs at zero cost:
 
 | Part | Where | Free plan |
 |---|---|---|
-| API, worker, Postgres, HTTPS (Caddy) | One Oracle Cloud **Always Free** Arm VM, Docker Compose | 2 OCPU, 12 GB RAM (limit since 2026-06-15) |
+| API, worker, Postgres 17, HTTPS (Caddy) | One Oracle Cloud **Always Free** Arm VM, Docker Compose | 2 OCPU, 12 GB RAM (limit since 2026-06-15) |
 | Website (React build) | Cloudflare Pages | Commercial use allowed |
 | API hostname | DuckDNS subdomain | Free |
 | Backups | Oracle Object Storage bucket, same account | Always Free allowance (check the current size in Oracle's docs) |
@@ -58,6 +58,7 @@ git clone https://github.com/DURJOYSAHA21/jobmatch-bd /opt/jobmatch-bd
 cd /opt/jobmatch-bd
 cp .env.example .env
 nano .env        # fill in every value; generate secrets with: openssl rand -hex 24
+chmod 600 .env
 docker compose up -d --build
 docker compose ps            # api "healthy", worker and caddy "Up"
 curl https://jobmatch-bd.duckdns.org/    # {"status":"ok",...}
@@ -69,14 +70,19 @@ The `api` container runs `alembic upgrade head` on every start. The `worker` fet
 
 ## 5. Move the data from Neon (one time)
 
-Skip this for a fresh install. On your PC, or on the VM with the Postgres client installed:
+Skip this for a fresh install. On the VM, after step 4. Docker supplies a matching `pg_dump`:
 
 ```bash
-pg_dump "<Neon connection string>" -Fc --no-owner | gzip > neon.dump.gz
-scp neon.dump.gz ubuntu@<public-ip>:/opt/jobmatch-bd/
-# on the VM, in /opt/jobmatch-bd:
-./deploy/restore.sh neon.dump.gz
+cd /opt/jobmatch-bd
+# pg_dump must be the same major version as Neon's Postgres or newer. Neon shows the
+# version in its dashboard; the stack runs Postgres 17, which can restore 17 and older.
+docker run --rm postgres:17-alpine pg_dump "<Neon connection string>" -Fc --no-owner --no-acl   | gzip > /tmp/neon.dump.gz
+./deploy/restore.sh /tmp/neon.dump.gz
+rm /tmp/neon.dump.gz
 ```
+
+If Neon runs a version newer than 17, change `postgres:17-alpine` both here and in `docker-compose.yml`
+to that version first.
 
 `restore.sh` notices that the Neon database predates Alembic, stamps it as revision `0001`, and the API's start-up
 upgrades it. The first start also removes the jobs the old LinkedIn/BDjobs scrapers collected
@@ -118,7 +124,8 @@ The upgrade path is a domain plus a transactional email provider.
 2. Bucket → **Lifecycle policy rules → Create rule**: delete objects older than **14 days**.
 3. Bucket → **Pre-Authenticated Requests → Create**: target **Bucket**, access **Permit object writes**,
    expiry far in the future (e.g. 5 years; note the date). Copy the URL. It ends in `/o/`.
-4. Put it in `.env` as `OCI_BACKUP_PAR_URL`. It can only add objects, so a leak can't read or delete backups.
+4. Put it in `.env` as `OCI_BACKUP_PAR_URL`. It can't read or list backups, but it could overwrite one with the
+   same name, so keep `.env` private (`chmod 600`).
 5. Test it: `./deploy/backup.sh`. The bucket now has `jobmatch-YYYY-MM-DD.dump.gz`.
 6. Schedule it (02:15 in Dhaka):
    ```bash
@@ -131,7 +138,8 @@ The upgrade path is a domain plus a transactional email provider.
 
 GitHub repo → **Settings → Secrets and variables → Actions → Variables → New repository variable**:
 `API_URL` = `https://jobmatch-bd.duckdns.org`. The **Uptime** workflow then checks it every 30 minutes,
-and a failed run emails you.
+and a failed run emails you. GitHub switches scheduled workflows off after 60 days without commits to the repo.
+Check **Actions → Uptime** now and then, and re-enable it if needed.
 
 ## 11. Rebuild after a reclaim
 

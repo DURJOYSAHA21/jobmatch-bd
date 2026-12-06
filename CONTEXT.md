@@ -53,7 +53,7 @@ Python, so it always agrees with the score.
 ```
 React (Cloudflare Pages) ──HTTPS + X-Profile-Token──▶ Caddy ──▶ FastAPI (api container)
                                                          ├─ NLP: extractor, embeddings (lazy), matcher
-                                                         └─ SQLAlchemy ──▶ Postgres 16 (container; SQLite locally)
+                                                         └─ SQLAlchemy ──▶ Postgres 17 (container; SQLite locally)
 worker container (python -m app.worker) ──▶ JSearch API, SMTP (Gmail), same Postgres
 All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to Oracle Object Storage.
 ```
@@ -100,7 +100,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 - **Moving:** from Render + Neon + Vercel to one Oracle Cloud Always Free VM + Cloudflare Pages
   (DEPLOY.md). The old live site was <https://jobmatch-bd.vercel.app>.
 - **Jobs:** JSearch (official API) and the 16 samples. The LinkedIn and BDjobs scrapers are gone.
-- **Tests:** 202 pytest tests plus 18 frontend tests, run by GitHub Actions with a frontend build.
+- **Tests:** 204 pytest tests plus 18 frontend tests, run by GitHub Actions with a frontend build.
 - **Accounts:** optional Google sign-in (CHANGES.md step 7). Email/password accounts are next
   (design doc `docs/superpowers/specs/2026-12-06-product-launch-design.md`).
 - **License:** AGPL-3.0.
