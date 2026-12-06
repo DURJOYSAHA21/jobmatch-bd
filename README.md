@@ -267,3 +267,8 @@ Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. In short:
 | [AGENTS.md](AGENTS.md) | Commands, repo map and coding rules, for developers and AI coding agents |
 | [CHANGES.md](CHANGES.md) | Every change with the reason, the files and how it was tested |
 | [DEPLOY.md](DEPLOY.md) | Step-by-step deployment (Neon + Render + Vercel) |
+
+## License
+
+Licensed under the GNU Affero General Public License v3.0 (see [LICENSE](LICENSE)).
+If you run a modified version as a network service, you must offer its source code to its users.
