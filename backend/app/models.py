@@ -88,6 +88,14 @@ class Profile(Base):
     # Saved filters (JSON of app.job_filters.JobFilters); also decide which
     # jobs the alert email lists. "" = none.
     job_filters: Mapped[str] = mapped_column(Text, default="")
+    # The account: login email (lowercased), scrypt hash (app/passwords.py)
+    # and when the email was proven. NULL account_email = an anonymous
+    # profile from before accounts existed (app/routers/account.py).
+    account_email: Mapped[str | None] = mapped_column(
+        String(255), nullable=True, unique=True, index=True
+    )
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     shortlist_entries: Mapped[list["Shortlist"]] = relationship(
@@ -98,6 +106,9 @@ class Profile(Base):
     )
     cv: Mapped["CVFile | None"] = relationship(
         back_populates="profile", cascade="all, delete-orphan", uselist=False
+    )
+    email_tokens: Mapped[list["EmailToken"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
     )
 
 
@@ -167,3 +178,42 @@ class Shortlist(Base):
 
     profile: Mapped["Profile"] = relationship(back_populates="shortlist_entries")
     job: Mapped["Job"] = relationship()
+
+
+class EmailToken(Base):
+    """
+    A link sent by email: "verify" (24 h) or "reset" (1 h, single use).
+    Only the SHA-256 of the token is stored, like LoginToken.
+    """
+
+    __tablename__ = "email_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    purpose: Mapped[str] = mapped_column(String(20))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    profile: Mapped["Profile"] = relationship(back_populates="email_tokens")
+
+
+class LoginAttempt(Base):
+    """A failed login, for the per-email and per-IP limits (app/accounts.py)."""
+
+    __tablename__ = "login_attempts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), index=True)
+    ip: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class SentEmail(Base):
+    """One sent email, for the daily cap (app/notifications/outbox.py)."""
+
+    __tablename__ = "sent_emails"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(20))  # account | digest
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

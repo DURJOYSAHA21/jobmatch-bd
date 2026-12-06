@@ -8,7 +8,7 @@ import pytest
 
 from app import google_auth
 from app.routers import auth as auth_router
-from conftest import make_profile, models
+from conftest import make_anonymous_profile, make_profile, models
 
 
 def fake_verify(credential: str) -> dict:
@@ -70,7 +70,7 @@ def test_sign_out_only_signs_out_that_device(client):
 
 
 def test_sign_in_keeps_this_browsers_existing_profile(seeded_client):
-    anon = make_profile(seeded_client, name="Anon", skills="Python, SQL")
+    anon = make_anonymous_profile(name="Anon", skills="Python, SQL")
     data = sign_in(seeded_client, headers=token(anon), profile_id=anon["id"]).json()
     assert data["id"] == anon["id"]
     assert data["is_new"] is False

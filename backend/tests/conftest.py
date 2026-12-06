@@ -88,9 +88,46 @@ def make_profile(client, **fields):
         "location": "Dhaka",
     }
     body.update(fields)
-    res = client.post("/profile", json=body)
-    assert res.status_code == 200, res.text
-    return res.json()
+    # A verified account with one signed-in browser, built directly: going
+    # through sign-up and the emailed link in every test would be slow.
+    from datetime import datetime
+
+    from app import schemas
+    from app.security import new_login_token
+
+    global _accounts_made
+    _accounts_made += 1
+    with SessionLocal() as session:
+        profile = models.Profile(
+            **body,
+            account_email=f"student{_accounts_made}@example.com",
+            email_verified_at=datetime.utcnow(),
+        )
+        session.add(profile)
+        session.flush()
+        token = new_login_token(profile, session)
+        session.commit()
+        session.refresh(profile)
+        out = schemas.ProfileOut.model_validate(profile).model_dump(mode="json")
+    return {**out, "access_token": token}
 
 
-__all__ = ["ADMIN_HEADERS", "fake_embed", "make_profile", "models"]
+_accounts_made = 0
+
+
+def make_anonymous_profile(**fields):
+    """A profile from before accounts: no account email, only its browser token."""
+    from app import schemas
+    from app.security import new_profile_token
+
+    token, token_hash = new_profile_token()
+    with SessionLocal() as session:
+        profile = models.Profile(**fields, access_token_hash=token_hash)
+        session.add(profile)
+        session.commit()
+        session.refresh(profile)
+        out = schemas.ProfileOut.model_validate(profile).model_dump(mode="json")
+    return {**out, "access_token": token}
+
+
+__all__ = ["ADMIN_HEADERS", "fake_embed", "make_anonymous_profile", "make_profile", "models"]
