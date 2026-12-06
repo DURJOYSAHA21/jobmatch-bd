@@ -41,11 +41,14 @@ backend/app/
   security.py        require_admin, require_profile_owner, profile + login tokens
   passwords.py       scrypt hash_password / verify_password
   accounts.py        email normalising, emailed link tokens, login limits, daily clean-up
+  cvdoc.py           structured CV schema, cv_text, sync_profile (base CV → profile fields)
+  cvimport.py        PDF/DOCX text, LLM structuring
+  llm.py             OpenAI-compatible client (Groq); off without LLM_API_KEY
   google_auth.py     verify a Google ID token (google-auth)
   deadlines.py       open_jobs_filter(), deadline parsing, Bangladesh "today"
   models.py          Job, Profile, Shortlist, LoginToken, CVFile, EmailToken, LoginAttempt, SentEmail, FetchRun
   schemas.py         Pydantic request/response models
-  routers/           account (email/password), auth (Google sign-in), profile, jobs, match, shortlist
+  routers/           account (email/password), auth (Google sign-in), profile, cv, jobs, match, shortlist
   nlp/               skills_taxonomy, extractor (spaCy), embeddings, matcher, cv_parser
   fetchers/          jsearch, manager (dedupe + insert + alerts, daily_maintenance)
   worker.py          scheduler process: fetches + daily maintenance, state in fetch_runs
@@ -84,6 +87,8 @@ frontend/src/
 - **Job lists shown to users filter with `open_jobs_filter()`** (from
   `app/deadlines.py`) so closed jobs never appear. The shortlist is the
   exception: it keeps closed jobs on purpose.
+- **Tests never call the LLM:** monkeypatch `llm.chat_json` and `llm.available` (see `tests/test_cv_import.py`).
+  AI runs only with the user's `ai_consent_at` and within the `AIUsage` quotas.
 - **Tests never call Google:** monkeypatch `auth.verify_google_credential`
   (see `tests/test_google_auth.py`).
 - Compare secrets with `secrets.compare_digest` on **bytes**. On `str` it

@@ -101,6 +101,17 @@ When everything works, delete the Neon project and the Render service.
 Send only emails users asked for. If Google suspends the account, emails stop.
 The upgrade path is a domain plus a transactional email provider.
 
+## 6b. AI (optional: CV import now, tailoring later)
+
+Without `LLM_API_KEY` the app works and imports CVs as plain text. To switch AI on:
+1. Read Groq's current terms: commercial use and Zero Data Retention must both be allowed on your plan.
+   If not, leave AI off.
+2. Groq console: create an API key and turn on **Zero Data Retention**.
+3. In `.env`: `LLM_API_KEY=<key>`; check `LLM_MODEL` is a model Groq still offers. Set `AI_GLOBAL_DAILY_CAP`
+   below your plan's daily limit. `docker compose up -d`.
+
+Never use a provider whose free tier trains on prompts (for example Gemini's free tier): prompts contain users' CVs.
+
 ## 7. Website (Cloudflare Pages)
 
 1. Cloudflare dashboard → **Workers & Pages → Create → Pages → Connect to Git** → this repo.
@@ -165,7 +176,8 @@ Database changes are Alembic migrations, applied by the API as it starts. See [C
 
 Server (`.env`, from `.env.example`): `API_DOMAIN`, `POSTGRES_PASSWORD`, `SITE_URL`, `CORS_ORIGINS`, `CONTACT_EMAIL`,
 `ADMIN_KEY`, `RAPIDAPI_KEY`, `JSEARCH_EVERY_HOURS`, `WORKER_TICK_SECONDS`, `JOB_MAX_AGE_DAYS`, `GOOGLE_CLIENT_ID`,
-`SMTP_*`, `MATCH_EMAIL_THRESHOLD`, `EMAIL_DAILY_CAP`, `OCI_BACKUP_PAR_URL`.
+`SMTP_*`, `MATCH_EMAIL_THRESHOLD`, `EMAIL_DAILY_CAP`, `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`,
+`AI_IMPORTS_PER_DAY`, `AI_GLOBAL_DAILY_CAP`, `OCI_BACKUP_PAR_URL`.
 
 Website (Cloudflare Pages): `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_SOURCE_URL`.
 

@@ -596,3 +596,34 @@ browser (design doc §7.1, plan `docs/superpowers/plans/2026-12-06-accounts.md`)
   logins in 15 minutes, and account emails stop 80 above `EMAIL_DAILY_CAP`.
 - A Python script that edits several files stops at the first failed assertion: the edits after it never happen.
   Check every file's diff, not just the commit.
+
+## Step 13: Structured CV, import and editor (2026-12-06)
+
+### Why
+
+People want to edit their CV section by section and print it, and matching should use it
+(design doc §7.2, plan `docs/superpowers/plans/2026-12-06-cv-editor.md`).
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py`, `alembic/versions/0005_cv_documents.py` | `cv_documents` (one base, up to 20 tailored), `ai_usage`, `profiles.ai_consent_at` |
+| `backend/app/cvdoc.py` | The CV schema (header + typed sections, size limits), `cv_text`, `sync_profile`, blank and raw-text drafts |
+| `backend/app/routers/cv.py` | Owner-only CRUD, blank draft, import, AI consent; saving the base CV refreshes the profile fields matching uses |
+| `backend/app/llm.py` | OpenAI-compatible client (Groq by default), off without `LLM_API_KEY`; every failure is `Unavailable` |
+| `backend/app/cvimport.py` | PDF/DOCX text (python-docx added), LLM structuring validated by the schema |
+| `frontend/src/components/CVEditor.jsx`, `CVPreview.jsx`, `cvedit.js`, `index.css` | "My CV" tab: import or blank, consent screen, form + live preview, autosave, two templates, print |
+
+### Tested
+
+- `python -m pytest`: 270 passed. `npm test`: 25 passed. `npm run build` works.
+- New tests failed first: schema limits and unknown types, sync into the profile (and matches change), one base CV,
+  20 tailored, another user's document is 404, 200k-character cap, DOCX/PDF/bad files, no AI without consent,
+  quotas (per user and global), AI failure falls back and costs no quota.
+- Not run: migration 0005 on the Docker Postgres (the PC was low on memory); the migrations test runs it on SQLite.
+
+### Learned
+
+- Copying the base CV into the profile's existing fields made "matching uses the CV" a few lines, with no change to
+  the matcher, alerts or insights.
