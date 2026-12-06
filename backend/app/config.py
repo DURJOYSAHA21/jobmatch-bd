@@ -14,14 +14,14 @@ DATABASE_URL = os.getenv("DATABASE_URL") or "sqlite:///./jobmatch.db"
 # ── CORS ──────────────────────────────────────────────────────────────────
 #
 # Split CORS_ORIGINS on commas into exact origins and wildcard patterns.
-# A "*" is allowed inside an entry, e.g. "https://*.vercel.app", so Vercel
-# preview deployments (which get a new hostname per deploy) don't break the
-# production app.
+# A "*" is allowed inside an entry, e.g. "https://*.jobmatch-bd.pages.dev", so
+# Cloudflare Pages preview deployments (a new hostname per deploy) don't break
+# the production app. Never allow all of *.pages.dev: anyone can host there.
 #
 # Gotchas this handles, all of which look like "the API is broken" from the
 # browser (the request fails the preflight with 400 "Disallowed CORS origin"
 # and the frontend only sees a bare "Failed to fetch"):
-#   - a trailing slash in the configured URL ("https://x.vercel.app/")
+#   - a trailing slash in the configured URL ("https://x.pages.dev/")
 #   - whitespace around commas
 #   - the Vite dev server falling back to 5174 when 5173 is taken
 #
@@ -31,7 +31,8 @@ DEFAULT_CORS_ORIGINS = ",".join(
         "http://localhost:5174",
         "http://127.0.0.1:5173",
         "http://127.0.0.1:5174",
-        "https://*.vercel.app",
+        "https://jobmatch-bd.pages.dev",
+        "https://*.jobmatch-bd.pages.dev",
     ]
 )
 

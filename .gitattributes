@@ -1,0 +1,3 @@
+# Shell scripts and the entrypoint run inside Linux containers: keep LF even on Windows checkouts.
+*.sh text eol=lf
+Caddyfile text eol=lf

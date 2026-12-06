@@ -1,0 +1,9 @@
+# HTTPS for the API. Caddy gets and renews the Let's Encrypt certificate
+# for API_DOMAIN (e.g. jobmatch-bd.duckdns.org) by itself.
+{$API_DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 5MB
+	}
+	reverse_proxy api:8000
+}
