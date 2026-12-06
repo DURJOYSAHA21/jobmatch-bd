@@ -29,3 +29,62 @@ def test_fetch_rejects_scraper_sources(client):
 def test_user_agent_is_honest():
     assert config.USER_AGENT.startswith("JobMatchBD/1.0 (+")
     assert "Mozilla" not in config.USER_AGENT
+
+
+# ── Jobs collected by the old scrapers ──
+
+def _add_scraped_jobs(db, profile_id):
+    from app import models
+
+    free = models.Job(title="A", company="X", description="scraped text",
+                      source_url="https://bd.linkedin.com/jobs/view/1")
+    tracked = models.Job(title="Tracked Role", company="Y", description="scraped text",
+                         source_url="https://jobs.bdjobs.com/details.asp?id=2")
+    ok = models.Job(title="C", company="Z", description="api text", source="jsearch",
+                    source_url="https://example.com/job")
+    db.add_all([free, tracked, ok])
+    db.flush()
+    db.add(models.Shortlist(profile_id=profile_id, job_id=tracked.id, status="applied"))
+    db.commit()
+    return free.id, tracked.id, ok.id
+
+
+def test_purge_deletes_unreferenced_and_strips_tracked(client, db):
+    from app import models
+    from app.compliance import purge_scraped_jobs
+    from conftest import make_profile
+
+    free_id, tracked_id, ok_id = _add_scraped_jobs(db, make_profile(client)["id"])
+
+    assert purge_scraped_jobs(db) == {"deleted": 1, "stripped": 1}
+    db.expire_all()
+    assert db.get(models.Job, free_id) is None
+    tracked = db.get(models.Job, tracked_id)
+    assert (tracked.description, tracked.source, tracked.embedding) == ("", "legacy", None)
+    assert tracked.source_url == "https://jobs.bdjobs.com/details.asp?id=2"
+    assert db.get(models.Job, ok_id).description == "api text"
+    assert purge_scraped_jobs(db) == {"deleted": 0, "stripped": 0}  # idempotent
+
+
+def test_legacy_jobs_hidden_from_lists_but_kept_in_tracker(client, db):
+    from app.compliance import purge_scraped_jobs
+    from conftest import make_profile
+
+    profile = make_profile(client)
+    _, tracked_id, _ = _add_scraped_jobs(db, profile["id"])
+    purge_scraped_jobs(db)
+    auth = {"X-Profile-Token": profile["access_token"]}
+
+    assert tracked_id not in [j["id"] for j in client.get("/jobs").json()]
+    matches = client.get(f"/match/{profile['id']}", headers=auth).json()
+    assert tracked_id not in [m["job"]["id"] for m in matches]
+    tracker = client.get(f"/shortlist/{profile['id']}", headers=auth).json()
+    assert [(e["job"]["title"], e["job"]["source_url"]) for e in tracker] == [
+        ("Tracked Role", "https://jobs.bdjobs.com/details.asp?id=2")
+    ]
+
+
+def test_new_jobs_record_their_source(seeded_client, db):
+    from app import models
+
+    assert {job.source for job in db.query(models.Job).all()} == {"seed"}

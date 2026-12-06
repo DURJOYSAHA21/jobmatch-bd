@@ -37,7 +37,11 @@ def utcnow() -> datetime:
 def open_jobs_filter(today: date | None = None, now: datetime | None = None):
     """SQLAlchemy condition that keeps only open jobs."""
     today = today or today_bd()
-    conditions = [or_(models.Job.deadline.is_(None), models.Job.deadline >= today)]
+    conditions = [
+        or_(models.Job.deadline.is_(None), models.Job.deadline >= today),
+        # Leftovers of the removed scrapers only live on in users' trackers.
+        models.Job.source != "legacy",
+    ]
     if JOB_MAX_AGE_DAYS > 0:
         cutoff = (now or utcnow()) - timedelta(days=JOB_MAX_AGE_DAYS)
         last_seen = func.coalesce(models.Job.last_seen_at, models.Job.created_at)

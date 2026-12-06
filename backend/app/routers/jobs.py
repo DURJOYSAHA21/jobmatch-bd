@@ -89,6 +89,7 @@ def seed_jobs(db: Session = Depends(get_db)):
                 description=row["description"],
                 location=row["location"],
                 source_url=row.get("source_url", ""),
+                source="seed",
                 deadline=deadline,
             )
             db.add(job)

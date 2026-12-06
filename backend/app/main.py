@@ -6,7 +6,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import inspect, text
 
 from app.config import CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
-from app.database import Base, engine
+from app.compliance import purge_scraped_jobs
+from app.database import Base, SessionLocal, engine
 from app.routers import auth, insights, jobs, match, profile, shortlist
 
 logger = logging.getLogger("jobmatch")
@@ -60,6 +61,7 @@ def _ensure_schema():
             # NULL = not encoded yet; the next fetch fills it in.
             "embedding": "BYTEA" if engine.dialect.name == "postgresql" else "BLOB",
             "embedding_key": "VARCHAR(32)",
+            "source": "VARCHAR(40) DEFAULT ''",
         },
     )
     _add_missing_columns(
@@ -124,6 +126,11 @@ def on_startup():
 
     try:
         _ensure_schema()
+        db = SessionLocal()
+        try:
+            print(f"[compliance] scraped jobs purged: {purge_scraped_jobs(db)}")
+        finally:
+            db.close()
     except Exception:
         # A database hiccup must not stop the service from booting.
         logger.warning("Schema check failed; continuing", exc_info=True)

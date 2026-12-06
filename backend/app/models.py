@@ -16,6 +16,9 @@ class Job(Base):
     description: Mapped[str] = mapped_column(Text)
     location: Mapped[str] = mapped_column(String(200), default="")
     source_url: Mapped[str] = mapped_column(String(500), default="")
+    # Where the job came from: "jsearch", "seed", or "legacy" for a job left
+    # over from the removed scrapers (see app/compliance.py).
+    source: Mapped[str] = mapped_column(String(40), default="", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     # Last day to apply, when the source says (see app/deadlines.py).
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True)

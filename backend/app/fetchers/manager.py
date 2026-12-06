@@ -92,6 +92,7 @@ async def fetch_and_store(
             description=job.get("description", "")[:5000],
             location=job.get("location", "Bangladesh"),
             source_url=job.get("source_url", ""),
+            source=source_name,
             deadline=deadline,
             last_seen_at=now,
         )
