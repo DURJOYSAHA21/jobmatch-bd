@@ -36,3 +36,6 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # Optional AI (CV import and tailoring). Turn on Groq's Zero Data Retention first (DEPLOY.md 6b).
+      - key: LLM_API_KEY
+        sync: false
