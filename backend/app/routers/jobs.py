@@ -1,28 +1,22 @@
 import csv
 import logging
-import math
-import time
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app import models, schemas
-from app.config import FETCH_COOLDOWN_MINUTES
 from app.database import get_db
 from app.deadlines import is_expired, open_jobs_filter, parse_date
 from app.fetchers.manager import VALID_SOURCES, fetch_and_store
 from app.job_filters import JobFilters, filter_params, job_passes
-from app.security import is_admin, require_admin
+from app.security import require_admin
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 logger = logging.getLogger("jobmatch")
 
 SEED_CSV_PATH = Path(__file__).resolve().parent.parent / "seed_data" / "jobs_seed.csv"
 
-# When a visitor last triggered POST /jobs/fetch (time.monotonic()). Kept in
-# memory: fine for one server process, resets on restart.
-_last_fetch_at: float | None = None
 
 
 @router.get("", response_model=list[schemas.JobOut])
@@ -113,20 +107,19 @@ def seed_jobs(db: Session = Depends(get_db)):
     }
 
 
-@router.post("/fetch")
+@router.post("/fetch", dependencies=[Depends(require_admin)])
 async def fetch_jobs(
     source: str | None = Query(
         None,
         description="Which source to fetch from: 'jsearch', or omit for all.",
     ),
     db: Session = Depends(get_db),
-    x_admin_key: str = Header(default=""),
 ):
     """
-    Fetch real job listings from the internet.
+    Admin only (X-Admin-Key header): fetch job listings now.
 
-    Visitors can call this once per FETCH_COOLDOWN_MINUTES (HTTP 429 otherwise);
-    the X-Admin-Key header skips the wait.
+    The worker (app/worker.py) fetches on a schedule; this is for a manual
+    run. It spends the RapidAPI quota, so visitors can't call it.
 
     Sources:
     - **jsearch** — JSearch API (RapidAPI) aggregating Google Jobs,
@@ -138,18 +131,6 @@ async def fetch_jobs(
     if source and source not in VALID_SOURCES:
         raise HTTPException(status_code=400, detail="source must be 'jsearch' or omitted.")
 
-    global _last_fetch_at
-    if not is_admin(x_admin_key):
-        now = time.monotonic()
-        if _last_fetch_at is not None:
-            wait = FETCH_COOLDOWN_MINUTES * 60 - (now - _last_fetch_at)
-            if wait > 0:
-                raise HTTPException(
-                    status_code=429,
-                    detail=f"Jobs were fetched recently. Try again in {math.ceil(wait / 60)} minute(s).",
-                )
-        _last_fetch_at = now
-
     try:
         result = await fetch_and_store(db, source=source)
     except Exception:
@@ -157,10 +138,9 @@ async def fetch_jobs(
         # browser only reports as "Failed to fetch". Send a readable one.
         logger.exception("Job fetch failed")
         db.rollback()
-        _last_fetch_at = None  # let the visitor retry instead of waiting out the cooldown
         raise HTTPException(
             status_code=502,
-            detail="Fetching new jobs failed. Please try again in a minute.",
+            detail="Fetching new jobs failed. See the server log.",
         )
     return result
 

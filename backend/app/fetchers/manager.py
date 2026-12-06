@@ -48,12 +48,7 @@ async def fetch_and_store(
             results["jsearch"] = {"fetched": 0, "new": 0, "skipped": 0, "error": str(e)}
 
     if not raw_jobs:
-        return {
-            "status": "no_results",
-            "sources": results,
-            "reminders": _send_reminders(db),
-            "embedded": await _save_job_embeddings(db),
-        }
+        return {"status": "no_results", "sources": results, **await daily_maintenance(db)}
 
     # ── Deduplicate against existing DB jobs ──
     existing: dict[str, models.Job] = {}
@@ -125,6 +120,11 @@ async def fetch_and_store(
         "reminders": reminders,
         "embedded": await _save_job_embeddings(db),
     }
+
+
+async def daily_maintenance(db: Session) -> dict:
+    """Application reminders, and embeddings for jobs that lack one. Runs daily, fetch or not."""
+    return {"reminders": _send_reminders(db), "embedded": await _save_job_embeddings(db)}
 
 
 async def _save_job_embeddings(db: Session) -> int:

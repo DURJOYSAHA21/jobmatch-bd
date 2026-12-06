@@ -45,6 +45,24 @@ class Job(Base):
         return job_facts(self.title, self.description).min_years
 
 
+class FetchRun(Base):
+    """
+    One scheduled job run by the worker (a source fetch, or "maintenance").
+
+    The worker reads the latest run per source from here to decide what is
+    due, so restarting it doesn't fetch again early and spend the quota.
+    """
+
+    __tablename__ = "fetch_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    source: Mapped[str] = mapped_column(String(40), index=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    result: Mapped[str] = mapped_column(Text, default="")  # JSON summary
+    error: Mapped[str] = mapped_column(Text, default="")
+
+
 class Profile(Base):
     __tablename__ = "profiles"
 

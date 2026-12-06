@@ -93,10 +93,11 @@ MATCH_EMAIL_THRESHOLD = float(os.getenv("MATCH_EMAIL_THRESHOLD", "50"))
 # sent as the X-Admin-Key header. Empty = those endpoints are switched off.
 ADMIN_KEY = os.getenv("ADMIN_KEY", "")
 
-# Visitors can trigger POST /jobs/fetch (the "Fetch more jobs" button) at most
-# once per this many minutes, so nobody can make the server scrape in a loop.
-# Requests with the admin key skip the wait.
-FETCH_COOLDOWN_MINUTES = int(os.getenv("FETCH_COOLDOWN_MINUTES", "30"))
+# The worker (app/worker.py) fetches JSearch every this many hours. 72 keeps
+# 12 queries a run near 120 of RapidAPI's free 200 requests a month.
+JSEARCH_EVERY_HOURS = float(os.getenv("JSEARCH_EVERY_HOURS", "72"))
+# How often the worker wakes up to check what is due (seconds).
+WORKER_TICK_SECONDS = int(os.getenv("WORKER_TICK_SECONDS", "3600"))
 
 # Jobs without a deadline are hidden once no fetch has
 # seen them for this many days. Jobs with a deadline close the day after it.
