@@ -137,7 +137,7 @@ def test_ai_failure_falls_back_and_costs_nothing(seeded_client, monkeypatch, db,
     def broken(system, user):
         if failure == "raise":
             raise llm.Unavailable("timeout")
-        return {"sections": [{"type": "hobbies"}]}
+        return {"header": "nope", "sections": "nope"}  # nothing usable
 
     monkeypatch.setattr(llm, "chat_json", broken)
     p = make_profile(seeded_client)
@@ -179,3 +179,51 @@ def test_import_does_not_block_the_event_loop():
     from app.routers import cv
 
     assert not inspect.iscoroutinefunction(cv.import_cv)
+
+
+def test_structure_accepts_small_slips_in_the_answer(monkeypatch):
+    """A model answer with nulls, numbers, lists, unknown types or extra keys is fixed, not thrown away."""
+    from app import cvimport
+
+    monkeypatch.setattr(llm, "chat_json", lambda system, user: {
+        "header": {"name": "Asha Rahman", "email": None, "links": None, "website": "x.dev"},
+        "sections": [
+            {"type": "Research papers", "items": [{"title": "Paper", "end": 2026, "bullets": None, "id": 3}]},
+            {"type": "Experience", "heading": None,
+             "items": [{"title": "Dev", "bullets": ["a" * 400] + ["b"] * 30}, "Freelance work"]},
+            {"type": "skills", "items": [{"title": "Languages", "text": ["Python", "SQL"]}]},
+            "junk",
+        ],
+    })
+    data = cvimport.structure("Asha Rahman")
+    assert data.header.name == "Asha Rahman" and data.header.email == "" and data.header.links == []
+    research, experience, skills = data.sections
+    assert (research.type, research.heading) == ("custom", "Research papers")
+    assert research.items[0].end == "2026" and research.items[0].bullets == []
+    assert (experience.type, experience.heading) == ("experience", "Experience")
+    assert len(experience.items[0].bullets) == 20 and len(experience.items[0].bullets[0]) == 300
+    assert experience.items[1].text == "Freelance work"
+    assert skills.items[0].text == "Python, SQL"
+
+
+def test_structure_with_nothing_usable_is_unavailable(monkeypatch):
+    from app import cvimport
+
+    monkeypatch.setattr(llm, "chat_json", lambda system, user: {"sections": []})
+    with pytest.raises(llm.Unavailable):
+        cvimport.structure("Asha Rahman")
+
+
+def test_ai_failure_is_logged_without_the_cv(seeded_client, monkeypatch, caplog):
+    monkeypatch.setattr(llm, "available", lambda: True)
+
+    def broken(system, user):
+        raise llm.Unavailable("HTTP 401")
+
+    monkeypatch.setattr(llm, "chat_json", broken)
+    p = make_profile(seeded_client)
+    consent(seeded_client, p)
+    with caplog.at_level("WARNING"):
+        upload(seeded_client, p, docx_bytes(["Asha Rahman"]))
+    assert "AI import failed: HTTP 401" in caplog.text
+    assert "Asha Rahman" not in caplog.text

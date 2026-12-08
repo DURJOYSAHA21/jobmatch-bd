@@ -761,3 +761,33 @@ numbers, the legal pages a public service needs, an 18+ check, and a way to meas
 
 - The privacy policy has to follow the code: it lists every table that holds personal data and every provider, so
   AGENTS.md now says to update it with them.
+
+## Step 18: CV import fixes after the first live test (2026-12-09)
+
+### Why
+
+The first import on the live site came back as raw text in one box, and its PDF had a blank first page. The page's
+copy of the profile was loaded before `LLM_API_KEY` was set, so it never asked for AI consent and the server answered
+`no_consent`. A failed AI call left no trace in the logs, and one small slip in the model's JSON threw the whole
+answer away.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `frontend/src/components/CVEditor.jsx` | When the server answers `no_consent`, ask for consent then (declining still imports the text) |
+| `backend/app/cvimport.py` | `_clean()` fixes the answer's shape before validation: null, numbers, lists, unknown section types (kept as custom with their heading), extra keys, over-long fields; an answer with no content still fails |
+| `backend/app/routers/cv.py` | Log why AI import or tailoring failed |
+| `backend/app/cvimport.py`, `backend/app/tailor.py` | Failure messages name the fields, never the values (CV text stays out of logs) |
+| `frontend/src/index.css` | Entries may split across pages (a long entry kept whole left page 1 blank); headings stay with what follows |
+
+### Tested
+
+- `python -m pytest`: 349 passed. `npm test`: 32 passed. `npm run build` works.
+- New tests: an answer with slips is fixed field by field; an empty answer is still a failure; a failed import is
+  logged without the CV text.
+- Not checked: a real Groq import, and printing in a browser.
+
+### Learned
+
+- The page's profile can be older than the server's settings: decide from the server's answer, not the cached flag.

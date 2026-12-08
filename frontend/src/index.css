@@ -237,12 +237,15 @@
   margin-bottom: 0.4rem;
 }
 .cv-modern .cv-section h2 { color: #1f4e79; border-bottom-color: #1f4e79; }
-.cv-entry { margin-bottom: 0.5rem; break-inside: avoid; }
+/* Entries may split across pages: one long entry (an imported CV in one box) kept whole
+   jumped to page 2 and left page 1 blank. Headings and single lines stay with what follows. */
+.cv-entry { margin-bottom: 0.5rem; }
+.cv-section h2, .cv-entry-head { break-after: avoid; }
 .cv-entry-head { display: flex; justify-content: space-between; gap: 1rem; }
 .cv-dates { white-space: nowrap; color: #333; }
 .cv-text { white-space: pre-line; margin-bottom: 0.3rem; }
 .cv-sheet ul { list-style: disc; padding-left: 1.1rem; margin-top: 0.15rem; }
-.cv-sheet li { margin-bottom: 0.1rem; }
+.cv-sheet li { margin-bottom: 0.1rem; break-inside: avoid; }
 
 /* Printing: the app's header, tabs, form and footer carry print:hidden, so
    only the preview is laid out (no blank space or pages around the CV). */

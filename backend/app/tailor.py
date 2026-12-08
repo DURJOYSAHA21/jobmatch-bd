@@ -93,7 +93,9 @@ def tailor(base: CVData, job_text: str) -> Tailored:
     try:
         ans = _Answer.model_validate(raw)
     except ValidationError as exc:
-        raise llm.Unavailable(f"answer doesn't fit the tailoring shape: {json.dumps(raw)[:200]}") from exc
+        # Field names only: the values are the person's CV and must not reach the logs.
+        where = sorted({".".join(map(str, e["loc"])) for e in exc.errors()})[:5]
+        raise llm.Unavailable(f"answer doesn't fit the tailoring shape at {where}") from exc
 
     data = base.model_copy(deep=True)
     base_text = cv_text(base, visible_only=False)

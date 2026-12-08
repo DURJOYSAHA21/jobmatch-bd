@@ -3,6 +3,7 @@ Structured CVs (design doc §7.2). Every route is owner-only through
 require_profile_owner, and a document is looked up together with its
 profile id, so another user's document id gives 404.
 """
+import logging
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Literal
@@ -17,6 +18,8 @@ from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
 from app.nlp.matcher import compute_match
 from app.database import get_db
 from app.security import require_profile_owner
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/cv", tags=["cv"])
 
@@ -199,7 +202,8 @@ def import_cv(
     else:
         try:
             structured = cvimport.structure(text)
-        except llm.Unavailable:
+        except llm.Unavailable as exc:
+            logger.warning("AI import failed: %s", exc)
             reason = "ai_failed"
         else:
             db.add(models.AIUsage(profile_id=profile.id, kind="import"))
@@ -294,7 +298,8 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
             raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
         try:
             result = tailor.tailor(base, text)
-        except llm.Unavailable:
+        except llm.Unavailable as exc:
+            logger.warning("AI tailoring failed: %s", exc)
             reason = "ai_failed"
         else:
             title = f"CV for {job.title} at {job.company}" if job else "CV for a pasted job"

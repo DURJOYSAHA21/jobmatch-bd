@@ -4,7 +4,6 @@ LLM to structure it as CVData. The router decides whether AI may be used
 and falls back to cvdoc.from_raw_text.
 """
 import io
-import json
 import secrets
 
 from pydantic import ValidationError
@@ -83,12 +82,65 @@ Rules:
 
 def structure(text: str) -> CVData:
     """Ask the LLM to structure the text. Raises llm.Unavailable on any failure."""
-    answer = llm.chat_json(SYSTEM_PROMPT, f"<cv>\n{text[:30_000]}\n</cv>")
-    for section in answer.get("sections") or []:
-        if isinstance(section, dict):
-            section.setdefault("id", secrets.token_hex(4))
-            section.setdefault("heading", DEFAULT_HEADINGS.get(section.get("type"), ""))
+    data = _clean(llm.chat_json(SYSTEM_PROMPT, f"<cv>\n{text[:30_000]}\n</cv>"))
+    if not data["header"]["name"] and not any(s["items"] for s in data["sections"]):
+        raise llm.Unavailable("answer has no CV content")
     try:
-        return CVData.model_validate(answer)
+        return CVData.model_validate(data)
     except ValidationError as exc:
-        raise llm.Unavailable(f"answer doesn't fit the CV schema: {json.dumps(answer)[:200]}") from exc
+        # Field names only: the values are the person's CV and must not reach the logs.
+        where = sorted({".".join(map(str, e["loc"])) for e in exc.errors()})[:5]
+        raise llm.Unavailable(f"answer doesn't fit the CV schema at {where}") from exc
+
+
+# Small models slip (null for "", a number for a date, a list for comma text, an
+# unknown section type). One slip used to throw the whole answer away; _clean
+# fixes the shape instead. It never adds content, only drops or reshapes it.
+HEADER_FIELDS = ("name", "headline", "email", "phone", "location")
+ITEM_FIELDS = ("title", "org", "location", "start", "end", "text")
+
+
+def _str(value, limit: int = 300) -> str:
+    if value is None or isinstance(value, dict):
+        return ""
+    if isinstance(value, list):
+        value = ", ".join(_str(v) for v in value if _str(v))
+    return str(value).strip()[:limit]
+
+
+def _strs(value, limit: int) -> list[str]:
+    items = value if isinstance(value, list) else [value]
+    return [s for s in (_str(v) for v in items) if s][:limit]
+
+
+def _item(raw) -> dict:
+    if not isinstance(raw, dict):
+        raw = {"text": raw}
+    item = {f: _str(raw.get(f), 5000 if f == "text" else 300) for f in ITEM_FIELDS}
+    item["bullets"] = _strs(raw.get("bullets"), 20)
+    return item
+
+
+def _clean(answer: dict) -> dict:
+    header = answer.get("header") if isinstance(answer.get("header"), dict) else {}
+    sections = answer.get("sections") if isinstance(answer.get("sections"), list) else []
+    out = []
+    for raw in sections[:30]:
+        if not isinstance(raw, dict):
+            continue
+        type_ = _str(raw.get("type")).lower()
+        heading = _str(raw.get("heading"))
+        if type_ not in DEFAULT_HEADINGS:
+            # "Research papers" is a real section the schema has no type for: keep its name.
+            heading, type_ = heading or _str(raw.get("type")), "custom"
+        items = raw.get("items") if isinstance(raw.get("items"), list) else []
+        out.append({
+            "id": secrets.token_hex(4),
+            "type": type_,
+            "heading": heading or DEFAULT_HEADINGS[type_],
+            "items": [_item(i) for i in items[:50]],
+        })
+    return {
+        "header": {**{f: _str(header.get(f)) for f in HEADER_FIELDS}, "links": _strs(header.get("links"), 20)},
+        "sections": out,
+    }

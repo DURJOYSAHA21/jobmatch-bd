@@ -101,11 +101,17 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
     }
   };
 
-  const runImport = async (file) => {
+  // `declined`: the user just said no to AI, so don't ask again for this file.
+  const runImport = async (file, declined = false) => {
     setBusy(true);
     setError(null);
     try {
       const result = await api.importCV(profile.id, file);
+      // The page's profile can be older than the server's AI key: ask now instead of silently skipping AI.
+      if (result.reason === "no_consent" && !declined) {
+        setAskConsent(file);
+        return;
+      }
       setDraft({ data: result.data, note: IMPORT_NOTES[result.reason] ?? IMPORT_NOTES.no_ai });
     } catch (err) {
       setError(err.message);
@@ -134,7 +140,7 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
         return;
       }
     }
-    runImport(file);
+    runImport(file, !agree);
   };
 
   const startBlank = async () => {
