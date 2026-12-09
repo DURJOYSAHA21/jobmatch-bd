@@ -19,11 +19,13 @@ Oracle Cloud Always Free VM. See [DEPLOY.md](DEPLOY.md).
 
 ## Features
 
-- **CV editor:** import a PDF or Word CV (AI sorts it into sections if you agree) or start blank; edit with a
+- **CV editor:** import a PDF or Word CV (rules sort a CV with headings; AI, if you agree, only for unusual layouts)
+  or start blank; edit with a
   live preview, two templates, and print or save as PDF
 - **Tailor my CV for a job:** pick a job, paste one, or give a link; get a tailored copy with the match score
-  before and after, what changed, and the job's skills you don't list ("add only if true"). Facts are never
-  changed and no skill or number is invented (checked in code, not left to the AI)
+  before and after, what changed, and the job's skills you don't list ("add only if true"). Without AI the CV is
+  reordered for the job (BM25); with AI each rewritten bullet is checked in code: no new skill, number,
+  seniority word or negation, and facts never change
 - **Accounts:** email and password with a confirmation email, or Google; delete the account any time
 - **CV upload:** extracts the text from a PDF CV and pulls out your skills
   automatically. The CV is saved to your profile (in the database), so you

@@ -42,8 +42,11 @@ backend/app/
   passwords.py       scrypt hash_password / verify_password
   accounts.py        email normalising, emailed link tokens, login limits, daily clean-up
   cvdoc.py           structured CV schema, cv_text, sync_profile (base CV → profile fields)
-  cvimport.py        PDF/DOCX text, LLM structuring
+  cvimport.py        PDF/DOCX text, LLM structuring (only when cvparse can't read the file)
+  cvparse.py         rules-based CV import: headings, entries, bullets, skills, contacts
   tailor.py          tailor a CV to a job: LLM proposal + guards against invented skills/numbers
+  rank.py            tailoring without AI: BM25 + skill bonus reorder bullets, projects, skills
+  rewrite_rules.py   per-bullet rewrite checks: closed synonyms, scope words, negations, numbers
   jobtext.py         job text from a URL: Greenhouse/Lever/Ashby APIs, blocklist, robots.txt, SSRF checks
   llm.py             OpenAI-compatible client (Groq); off without LLM_API_KEY
   google_auth.py     verify a Google ID token (google-auth)
@@ -102,7 +105,9 @@ frontend/src/
 - **Tests never fetch URLs:** `tests/test_jobtext.py` fakes DNS and puts an `httpx.MockTransport` in `jobtext._transport`.
 - **Server-side fetches of user URLs go through `jobtext`** (SSRF checks). Never `httpx.get(user_url)` directly.
 - **Tailoring never changes employers, titles, dates or degrees**, and never adds a skill or number the base CV lacks
-  (`app/tailor.py`); `tests/test_tailor.py` pins each guard.
+  (`app/tailor.py`); `tests/test_tailor.py` pins each guard. A rewritten bullet must also pass
+  `rewrite_rules.rewrite_problems` (`tests/test_rewrite_rules.py`). Code adapted from roybipro/resume-tailor
+  keeps its MIT notice (`THIRD_PARTY_NOTICES.md`).
 - **Tests never call Google:** monkeypatch `auth.verify_google_credential`
   (see `tests/test_google_auth.py`).
 - Compare secrets with `secrets.compare_digest` on **bytes**. On `str` it

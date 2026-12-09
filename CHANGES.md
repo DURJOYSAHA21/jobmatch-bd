@@ -822,3 +822,41 @@ jobs of any age, and no source's posting date was stored.
 ### Learned
 
 - "Still listed" isn't "still hiring" for aggregators: their posting date has to count too.
+
+## Step 20: CV import by rules, tailoring without AI, stricter rewrite checks (2026-12-09)
+
+### Why
+
+On the live site the CV import put a whole CV in one box and tailoring gave only a keyword list whenever the AI
+failed. Most CVs follow simple patterns that rules can read, a CV can be tailored by reordering what the person
+wrote, and the rewrite guards only caught new skills and numbers ("led a team" slipped through). The approach and
+word lists are adapted from roybipro/resume-tailor (MIT); design in
+`docs/superpowers/specs/2026-12-09-rules-import-and-tailoring-design.md`.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/cvparse.py` | **New.** Rules parser: headings (known names or ALL CAPS; unknown ones kept as custom sections), header contacts, entries by dates / `|` / sentence end, wrapped lines joined, two-column skill lines split, both education layouts |
+| `backend/app/routers/cv.py` | Import: rules first (`reason "rules"`), AI only when they find fewer than 2 sections. Tailor: always saves a tailored CV; the 20-copy limit applies to both paths |
+| `backend/app/rank.py` | **New.** BM25 + skill bonus; `deterministic()` reorders bullets, projects (experience keeps its order) and skills without changing text |
+| `backend/app/rewrite_rules.py` | **New.** `rewrite_problems()` (closed synonyms, scope words, negations, numbers, from/to direction), `summary_problems()` |
+| `backend/app/tailor.py` | Each rewritten bullet is matched to its original and checked alone; a failing one keeps the original; left-out bullets stay; the prompt states the rules |
+| `frontend/src/components/CVEditor.jsx` | No consent question before import; asked only if the server needs AI |
+| `frontend/src/components/TailorPanel.jsx` | Always shows the tailored CV; says when it was reordered without AI |
+| `THIRD_PARTY_NOTICES.md` | **New.** MIT notice for the adapted code |
+| README, AGENTS, CONTEXT | The above |
+
+### Tested
+
+- `python -m pytest`: 395 passed. `npm test`: 32 passed. `npm run build` works.
+- New tests: two fake CVs in the two common layouts (every word kept, sections, entries, skills, education, inline
+  bullets), import without AI, BM25 and alias bonus, the reorder never changes or drops text, faithful rewrites pass
+  and seven kinds of unfaithful ones fail, per-bullet fallback, left-out bullets kept.
+- The owner's real CV (a PDF on this machine, not committed) parsed into its 8 sections correctly.
+- Not checked: a real Groq tailoring, the live site.
+
+### Learned
+
+- Test with a real file before calling an import done: the fake CVs passed while the real one had two-column skills
+  and a degree-first education layout.

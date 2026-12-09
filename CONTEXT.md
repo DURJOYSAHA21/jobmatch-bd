@@ -92,8 +92,10 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 | Accounts are profiles with a login email, not a separate users table | Every ownership check (`require_profile_owner`) stays as it was | One profile per account |
 | Login limits and the email cap counted in Postgres | Both API workers share them | A few small tables to clean up daily |
 | The base CV is copied into the profile's fields on save | Matching, alerts and insights use the CV unchanged | Sections other than summary, experience, projects, education and skills don't reach matching |
-| AI only with a key, the user's consent and quota; otherwise raw text | The product works with AI off; no CV leaves without agreement | Import without AI means splitting text by hand |
-| Tailoring: the model proposes wording only; code copies facts and rejects new skills or numbers | A tailored CV must never claim what the person didn't write | A good rewrite that adds a true number is rejected; the user can add it by hand |
+| CV import by rules first (`cvparse.py`), AI only when the rules find fewer than 2 sections | Most CVs follow headings, dates and bullets; no AI call, consent or quota for them (the first live import failed on AI) | Unusual layouts still need AI or splitting by hand |
+| AI only with a key, the user's consent and quota | The product works with AI off; no CV leaves without agreement | — |
+| Tailoring without AI reorders the person's own text (`rank.py`, BM25 + skill bonus) | Tailoring always gives a CV, even when the AI is off or fails | No rewording without AI |
+| Tailoring with AI: the model proposes wording only; code copies facts and checks each bullet (`rewrite_rules.py`: closed synonyms, scope words, negations, numbers) | A tailored CV must never claim what the person didn't write | Rewrites are conservative; a true new number or word is rejected and the user adds it by hand |
 | Job links read only through official job-board APIs or sites whose robots.txt allows us | Follow every site's terms; LinkedIn, Indeed, BDjobs and others are blocked outright | Users paste the text for many sites |
 | Only a SHA-256 hash of the token is stored | A database leak doesn't expose working tokens | Lost tokens can't be recovered |
 | Admin endpoints need `ADMIN_KEY` and are off without it | Safe default: forgetting to configure doesn't open them | One shared key, no admin users |
