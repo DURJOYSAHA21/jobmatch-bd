@@ -849,7 +849,10 @@ word lists are adapted from roybipro/resume-tailor (MIT); design in
 
 ### Tested
 
-- `python -m pytest`: 395 passed. `npm test`: 32 passed. `npm run build` works.
+- `python -m pytest`: 408 passed. `npm test`: 32 passed. `npm run build` works.
+- A fresh reviewer read the whole branch; its 7 critical and important findings (entries merging without full stops,
+  slow regexes on hostile files, spelled-out numbers, scope words out of context, caps entries read as headings,
+  bracketed skills split, an invalid tailored CV saved) each got a failing test first, then a fix.
 - New tests: two fake CVs in the two common layouts (every word kept, sections, entries, skills, education, inline
   bullets), import without AI, BM25 and alias bonus, the reorder never changes or drops text, faithful rewrites pass
   and seven kinds of unfaithful ones fail, per-bullet fallback, left-out bullets kept.
