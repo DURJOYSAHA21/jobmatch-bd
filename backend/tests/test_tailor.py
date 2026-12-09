@@ -11,7 +11,7 @@ JOB = "Backend developer. We use Python, Django, SQL and Kubernetes. Build REST 
 
 def answer(**over):
     base = {
-        "summary": "Backend developer who builds REST APIs in Django.",
+        "summary": "Backend developer who likes APIs.",
         "items": [{"ref": "s2.0", "bullets": ["Wrote SQL reports", "Built REST APIs in Django"]}],
         "skills": ["SQL", "Python"],
         "missing_keywords": [],
@@ -32,7 +32,7 @@ def section(data, type_):
 
 def test_rewrites_summary_bullets_and_skill_order(monkeypatch):
     out = run(monkeypatch, answer())
-    assert section(out.data, "summary").items[0].text == "Backend developer who builds REST APIs in Django."
+    assert section(out.data, "summary").items[0].text == "Backend developer who likes APIs."
     assert section(out.data, "experience").items[0].bullets == ["Wrote SQL reports", "Built REST APIs in Django"]
     skills = section(out.data, "skills").items
     assert skills[0].text == "SQL, Python"  # reordered within the group
@@ -232,3 +232,20 @@ def test_a_url_the_reader_refuses_gives_the_paste_message(seeded_client, monkeyp
     p = with_base_cv(seeded_client)
     res = seeded_client.post(f"/cv/{p['id']}/tailor", json={"url": "https://www.linkedin.com/jobs/1"}, headers=auth(p))
     assert res.status_code == 400 and "paste" in res.json()["detail"].lower()
+
+
+def test_a_summary_combining_two_cv_sentences_is_not_used(monkeypatch):
+    out = run(monkeypatch, answer(summary="Backend developer who builds REST APIs in Django."))
+    assert section(out.data, "summary").items[0].text == "Junior backend developer who likes APIs."
+
+
+def test_one_bad_bullet_keeps_its_original_and_the_good_rewrite_stays(monkeypatch):
+    bullets = ["Developed REST APIs in Django", "Led a team writing SQL reports"]
+    out = run(monkeypatch, answer(items=[{"ref": "s2.0", "bullets": bullets}]))
+    assert section(out.data, "experience").items[0].bullets == ["Developed REST APIs in Django", "Wrote SQL reports"]
+    assert any("led" in c for c in out.changes)
+
+
+def test_bullets_the_model_leaves_out_are_kept(monkeypatch):
+    out = run(monkeypatch, answer(items=[{"ref": "s2.0", "bullets": ["Wrote SQL reports"]}]))
+    assert section(out.data, "experience").items[0].bullets == ["Wrote SQL reports", "Built REST APIs in Django"]

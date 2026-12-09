@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ValidationError
 
-from app import llm
+from app import llm, rewrite_rules
 from app.cvdoc import CVData, Item, cv_text, new_section
 from app.nlp.extractor import extract_skills
 
@@ -27,10 +27,13 @@ SYSTEM_PROMPT = """You tailor a CV to a job. Answer with one JSON object, nothin
 {"summary": "...", "items": [{"ref": "...", "bullets": ["..."]}], "skills": ["..."],
  "missing_keywords": ["..."], "changes": ["..."]}
 
-- summary: 2-3 sentences for this job, using only facts from the CV.
+- summary: 2-3 sentences for this job; each sentence restates ONE sentence of the CV (shorter, reordered).
 - items: for experience and project items (by their "ref"), the same bullets reordered so the most
   relevant come first, reworded to use the job's terms where the CV already supports them.
   Never add a tool, skill, number, metric or achievement the item doesn't already state.
+  Reword only by reordering, dropping words or using a close synonym (built/developed, used/applied).
+  Never add "led", "managed", "team", "senior" or similar unless the bullet already says it, and keep
+  every "not", "no" and "without".
 - skills: the CV's own skills, most relevant to the job first. Only skills the CV lists.
 - missing_keywords: requirements in the job that the CV doesn't state (at most 15).
 - changes: short sentences telling the person what you changed and why (at most 6).
@@ -83,6 +86,12 @@ def _prompt_cv(data: CVData) -> str:
     return json.dumps({"sections": sections}, ensure_ascii=False)
 
 
+def _overlap(a: str, b: str) -> float:
+    """Shared words over all words: which original bullet a rewrite most likely comes from."""
+    wa, wb = set(re.findall(r"\w+", a.lower())), set(re.findall(r"\w+", b.lower()))
+    return len(wa & wb) / (len(wa | wb) or 1)
+
+
 def _in_text(word: str, text: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(word.lower())}(?!\w)", text.lower()) is not None
 
@@ -107,13 +116,15 @@ def tailor(base: CVData, job_text: str) -> Tailored:
     def new_skills(text: str) -> set[str]:
         return extract_skills(text) - base_skills
 
-    # Summary: used only if it adds no skill and no number the CV lacks.
+    # Summary: used only if it adds no skill or number, and each sentence restates one CV sentence.
     summary = ans.summary.strip()[:5000]
     if summary:
         added = new_skills(summary)
         if added or not _numbers(summary) <= base_numbers:
             missing += sorted(added)
             notes.append("Kept your summary: the suggested one claimed something your CV doesn't state.")
+        elif rewrite_rules.summary_problems(summary, [base_text]):
+            notes.append("Kept your summary: each sentence of a new one must restate a sentence of your CV.")
         else:
             section = next((s for s in data.sections if s.type == "summary"), None)
             if section is None:
@@ -123,22 +134,33 @@ def tailor(base: CVData, job_text: str) -> Tailored:
             else:
                 section.items.append(Item(text=summary))
 
-    # Bullets: per item, all or nothing.
+    # Bullets: each proposed bullet is matched to the original it rewrites and checked on its own;
+    # a failing one keeps its original wording. Originals the model left out are kept at the end.
     items = {f"{s.id}.{i}": item for s in data.sections if s.type in REWRITABLE for i, item in enumerate(s.items)}
     for proposal in ans.items:
         item = items.get(proposal.ref)
-        bullets = [b.strip()[:300] for b in proposal.bullets if b.strip()][:20]
-        if item is None or not bullets:
+        proposed = [b.strip()[:300] for b in proposal.bullets if b.strip()][:20]
+        if item is None or not proposed or not item.bullets:
             continue
-        joined = " ".join(bullets)
-        added = new_skills(joined)
-        if added:
-            missing += sorted(added)
-        if added or not _numbers(joined) <= _numbers(_item_text(item)):
-            label = item.title or item.org or "one item"
-            notes.append(f"Kept the original bullets for {label}: the rewrite added a skill or number your CV doesn't state.")
-            continue
-        item.bullets = bullets
+        unused = list(item.bullets)
+        result: list[str] = []
+        for candidate in proposed:
+            if not unused:
+                break  # more bullets than the original: the extra ones are new content
+            source = max(unused, key=lambda b: _overlap(candidate, b))
+            unused.remove(source)
+            added = new_skills(candidate)
+            problems = rewrite_rules.rewrite_problems(candidate, source)
+            if added:
+                missing += sorted(added)
+                problems.insert(0, f"adds {', '.join(sorted(added))}")
+            if problems:
+                label = item.title or item.org or "one item"
+                notes.append(f"Kept one original bullet for {label}: the rewrite {problems[0]}.")
+                result.append(source)
+            else:
+                result.append(candidate)
+        item.bullets = result + unused
 
     # Skills: reorder within each group; unknown ones become missing keywords.
     rank = {}
