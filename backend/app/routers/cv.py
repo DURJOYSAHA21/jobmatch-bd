@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, UploadFile
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
 from app import cvimport, cvparse, jobtext, llm, models, rank, tailor
@@ -58,6 +58,10 @@ MAX_CV_CHARS = 200_000  # a real CV is a few thousand; each field has its own li
 
 
 def _dump(data: CVData) -> str:
+    try:  # a tailored copy is built in code: check it, or every later read of it fails
+        CVData.model_validate(data.model_dump())
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail="This CV doesn't fit the CV limits. Shorten some sections.") from exc
     text = data.model_dump_json()
     if len(text) > MAX_CV_CHARS:
         raise HTTPException(status_code=422, detail="This CV is too long. Shorten some sections.")

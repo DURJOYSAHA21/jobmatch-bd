@@ -6,6 +6,7 @@ The limits keep one CV small (well under 1 MB) whatever a client sends.
 The base CV's text is copied into the profile's fields (sync_profile), so
 matching, alerts and insights use it without knowing about this module.
 """
+import re
 import secrets
 from typing import Annotated, Literal
 
@@ -68,6 +69,11 @@ class Section(_Strict):
 class CVData(_Strict):
     header: Header = Field(default_factory=Header)
     sections: list[Section] = Field(default_factory=list, max_length=30)
+
+
+def split_list(text: str) -> list[str]:
+    """A comma-separated skills list; commas inside parentheses ("Cloud (AWS, GCP)") don't split."""
+    return [n.strip() for n in re.split(r",(?![^()]*\))", text) if n.strip()]
 
 
 def new_section(type_: str, items: list[Item] | None = None) -> Section:

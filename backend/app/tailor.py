@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel, ValidationError
 
 from app import llm, rewrite_rules
-from app.cvdoc import CVData, Item, cv_text, new_section
+from app.cvdoc import CVData, Item, cv_text, new_section, split_list
 from app.nlp.extractor import extract_skills
 
 MAX_JOB_CHARS = 20_000
@@ -128,7 +128,8 @@ def tailor(base: CVData, job_text: str) -> Tailored:
         else:
             section = next((s for s in data.sections if s.type == "summary"), None)
             if section is None:
-                data.sections.insert(0, new_section("summary", [Item(text=summary)]))
+                if len(data.sections) < 30:  # CVData's limit
+                    data.sections.insert(0, new_section("summary", [Item(text=summary)]))
             elif section.items:
                 section.items[0].text = summary
             else:
@@ -176,9 +177,11 @@ def tailor(base: CVData, job_text: str) -> Tailored:
         if s.type != "skills":
             continue
         for item in s.items:
-            names = [n.strip() for n in item.text.split(",") if n.strip()]
+            names = split_list(item.text)
             order = sorted(range(len(names)), key=lambda i: (rank.get(names[i].lower(), len(rank) + i)))
-            item.text = ", ".join(names[i] for i in order)
+            joined = ", ".join(names[i] for i in order)
+            if len(joined) <= 5000:  # cvdoc.Long
+                item.text = joined
 
     # Missing keywords: short, new, unique; never something the CV already says.
     seen, keywords = set(), []

@@ -249,3 +249,14 @@ def test_one_bad_bullet_keeps_its_original_and_the_good_rewrite_stays(monkeypatc
 def test_bullets_the_model_leaves_out_are_kept(monkeypatch):
     out = run(monkeypatch, answer(items=[{"ref": "s2.0", "bullets": ["Wrote SQL reports"]}]))
     assert section(out.data, "experience").items[0].bullets == ["Wrote SQL reports", "Built REST APIs in Django"]
+
+
+def test_a_summary_is_not_added_to_a_cv_with_30_sections(monkeypatch):
+    full = sample()
+    full["sections"] = [s for s in full["sections"] if s["type"] != "summary"]
+    full["sections"] += [{"id": f"c{i}", "type": "custom", "heading": f"Extra {i}", "visible": True,
+                          "items": [{"text": "Junior backend developer who likes APIs."}]}
+                         for i in range(30 - len(full["sections"]))]
+    monkeypatch.setattr(llm, "chat_json", lambda system, user: answer())
+    out = tailor.tailor(CVData.model_validate(full), JOB)
+    CVData.model_validate(out.data.model_dump())  # still at most 30 sections

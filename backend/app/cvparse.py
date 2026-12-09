@@ -42,6 +42,7 @@ _TITLE_RE = re.compile(
     r"|designer|architect|specialist|associate|officer|instructor|tutor|programmer|founder|volunteer)\b",
     re.IGNORECASE,
 )
+MAX_TEXT = 50_000  # a CV is a few thousand characters
 _INSTITUTION_RE = re.compile(r"\b(?:university|college|institute|school|academy|polytechnic)\b", re.IGNORECASE)
 _DEGREE_RE = re.compile(
     r"\b(?:B\.?\s?Sc|M\.?\s?Sc|B\.?\s?A|M\.?\s?A|BBA|MBA|B\.?\s?Tech|Bachelor\w*|Master\w*|Ph\.?\s?D|Diploma"
@@ -102,7 +103,11 @@ def _section_type(line: str, index: int) -> str | None:
     known = _SECTIONS.get(_norm(line))
     if known:
         return known
-    if index > 0 and _CAPS_HEADING_RE.match(line.rstrip(":")) and ":" not in line.rstrip(":"):
+    if (
+        index > 0 and _CAPS_HEADING_RE.match(line.rstrip(":")) and ":" not in line.rstrip(":")
+        # "BRAC UNIVERSITY", "SSC", "B.SC. IN CSE 2018 - 2022" are entries written in capitals
+        and not any(c.isdigit() for c in line) and not _DEGREE_RE.search(line) and not _INSTITUTION_RE.search(line)
+    ):
         return "custom"
     return None
 
@@ -188,22 +193,43 @@ def _ends_sentence(text: str) -> bool:
     return text.rstrip().endswith((".", "!", "?"))
 
 
+def _left_open(text: str) -> bool:
+    """An opening quote or bracket without its closing one: the next line goes on with it."""
+    return text.count("“") > text.count("”") or text.count("(") > text.count(")") or text.count('"') % 2 == 1
+
+
 def _parse_entries(kind: str, lines: list[tuple[str, bool]]) -> list[Item]:
     items: list[Item] = []
     last = None  # "head" | "detail" | "bullet"
-    for text, bullet in lines:
+    for index, (text, bullet) in enumerate(lines):
+        next_is_bullet = index + 1 < len(lines) and lines[index + 1][1]
         if bullet:
             if not items:
                 items.append(Item())
             _add_bullet(items, text)
             last = "bullet"
             continue
+        head = items[-1] if items else None
+        if (kind == "education" and last == "head" and head and not head.title and not head.start and not head.end
+                and _has_dates(text)):
+            # Institution first, then "Degree 2018 - 2022": the same entry.
+            rest, head.start, head.end = (p[:300] for p in _split_dates(text))
+            head.title = rest[:300]
+            continue
         # Right after an entry's heading, a dateless line fills its missing title/org ("University | CGPA").
-        filling = last == "head" and not (items[-1].org and items[-1].title) and not _has_dates(text)
-        new_entry = not items or _has_dates(text) or (" | " in text and not filling)
+        filling = last == "head" and not (head.org and head.title) and not _has_dates(text)
+        new_entry = (
+            not items or _has_dates(text) or (" | " in text and not filling)
+            or (kind == "education" and head.title and _DEGREE_RE.search(text) and not _INSTITUTION_RE.search(text))
+        )
         if not new_entry and last == "bullet":
             previous = items[-1].bullets[-1] if items[-1].bullets else ""
-            if previous and not text[:1].islower() and _ends_sentence(previous):
+            # A short capitalised line with bullets under it is the next entry's heading, period or not.
+            # Not when the line ends a sentence or the bullet left a quote or bracket open ("… a Case / Study,” 2025.").
+            starts_entry = (
+                next_is_bullet and len(text) <= 100 and not _ends_sentence(text) and not _left_open(previous)
+            )
+            if previous and not text[:1].islower() and (_ends_sentence(previous) or starts_entry):
                 new_entry = True
             elif previous:
                 items[-1].bullets[-1] = _join(previous, text)[:300]
@@ -261,7 +287,7 @@ def _parse_header(lines: list[str]) -> tuple[Header, list[str]]:
     for line in lines[1:]:
         tokens = [t.strip() for t in re.split(r"\s*[|•·]\s*", line) if t.strip()]
         for token in tokens:
-            email = _EMAIL_RE.search(token)
+            email = _EMAIL_RE.search(token) if "@" in token and len(token) <= 300 else None
             if email and not header.email:
                 header.email = email.group()[:300]
             elif _URL_RE.fullmatch(token) or (len(token) <= 25 and " " not in token and token[:1].isupper()):
@@ -280,7 +306,8 @@ def _parse_header(lines: list[str]) -> tuple[Header, list[str]]:
 
 def parse_cv(text: str) -> CVData:
     """The CV's sections by rules. Never raises; a file it can't read gives few sections (see found_sections)."""
-    raw = [line.strip() for line in (text or "").splitlines()]
+    # Runs of spaces collapsed and the text capped: hostile files must not make the regexes slow.
+    raw = [" ".join(line.split()) for line in (text or "")[:MAX_TEXT].splitlines()]
     lines = [line for line in raw if line]
 
     header_lines: list[str] = []

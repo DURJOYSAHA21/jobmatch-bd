@@ -58,6 +58,13 @@ NUMBER_WORDS = frozenset(
     "dozen percent".split()
 )
 
+# Before a scope word, these make it someone else's ("worked UNDER a senior engineer", "ASSISTED the team lead"):
+# a rewrite that keeps the scope word must keep them too.
+DEPENDENT_WORDS = frozenset(
+    "under with for alongside assisted assist assisting helped help helping supported support supporting "
+    "reporting reported shadowed shadowing".split()
+)
+
 _SUFFIXES = (("ies", "y"), ("ied", "y"), ("es", ""), ("s", ""), ("ed", ""), ("ed", "e"), ("d", ""), ("ing", ""),
              ("ing", "e"), ("ly", ""))
 _WORD_RE = re.compile(r"[a-z][a-z+#]*")
@@ -111,9 +118,12 @@ def rewrite_problems(candidate: str, source: str) -> list[str]:
             continue
         if word in SCOPE_WORDS or forms & SCOPE_WORDS:
             problems.append(f"adds “{word}”")
-        elif not (word in FUNCTION_WORDS or word in NUMBER_WORDS or forms & synonyms or word in skill_words):
+        elif word in NUMBER_WORDS and not (word == "percent" and "%" in source):
+            problems.append(f"adds the number “{word}”")
+        elif not (word in FUNCTION_WORDS or forms & synonyms or word in skill_words):
             words.append(f"uses “{word}”, which the original doesn't")
 
+    problems += _scope_context_problems(_words(candidate), _words(source))
     scope, problems = problems, []
     if Counter(m.lower() for m in _NEGATION_RE.findall(candidate)) != Counter(
         m.lower() for m in _NEGATION_RE.findall(source)
@@ -130,6 +140,23 @@ def rewrite_problems(candidate: str, source: str) -> list[str]:
         if pair not in source_pairs and (pair[1], pair[0]) in source_pairs:
             problems.append(f"turns “from {pair[1]} to {pair[0]}” around")
     return problems + scope + words
+
+
+def _scope_context_problems(candidate: list[str], source: list[str]) -> list[str]:
+    """A scope word the source has, written without the word that made it someone else's."""
+    problems: list[str] = []
+    for i, word in enumerate(candidate):
+        forms = _forms(word)
+        if not forms & SCOPE_WORDS:
+            continue
+        kept = {f for w in candidate[max(0, i - 3): i] for f in _forms(w)}
+        for j, source_word in enumerate(source):
+            if not _forms(source_word) & forms:
+                continue
+            for marker in source[max(0, j - 3): j]:
+                if marker in DEPENDENT_WORDS and not _forms(marker) & kept:
+                    problems.append(f"drops “{marker}” before “{word}”")
+    return list(dict.fromkeys(problems))
 
 
 def sentences(text: str) -> list[str]:

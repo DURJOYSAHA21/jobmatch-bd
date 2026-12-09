@@ -189,3 +189,42 @@ def test_layout_2_projects_keep_dash_titles_and_tech_line():
 def test_inline_bullet_separators_split():
     bullets = by_heading(parse_cv(SAMPLE_2), "Honors & Awards").items[0].bullets
     assert bullets == ["Dean’s Award, EUB", "IT Essentials, Cisco Networking Academy"]
+
+
+# --- found in the whole-branch review ------------------------------------------
+
+
+def test_entries_without_full_stops_are_not_merged():
+    text = "Asha Rahman\nPROJECTS\nChat App | React\n• Built chat with websockets and\nmessage history in MongoDB\n" \
+           "Task Tracker\n• Wrote a task tracker\nEXPERIENCE\nIntern, Acme 2024 - 2025\n• Built REST APIs in Django\n" \
+           "Weather Dashboard\n• Pulled forecasts from an API"
+    projects, experience = parse_cv(text).sections
+    assert [i.title for i in projects.items] == ["Chat App", "Task Tracker"]
+    assert projects.items[0].bullets == ["Built chat with websockets and message history in MongoDB"]
+    assert len(experience.items) == 2 and experience.items[0].bullets == ["Built REST APIs in Django"]
+
+
+def test_hostile_text_parses_quickly():
+    import time
+
+    spaces = " " * 200_000
+    for text in (f"A\nEXPERIENCE\nJan 2020{spaces}x", f"A\nSKILLS\nA: b{spaces}c", f"A\n{'a' * 200_000}",
+                 f"A\nEXPERIENCE\n{'x | ' * 50_000}"):
+        start = time.perf_counter()
+        parse_cv(text)
+        assert time.perf_counter() - start < 2, text[:40]
+
+
+def test_caps_lines_inside_education_are_not_headings():
+    text = "Asha Rahman\nEDUCATION\nBRAC UNIVERSITY\nB.SC. IN CSE 2018 - 2022\nSSC\nDhaka College\nSKILLS\nPython"
+    sections = parse_cv(text).sections
+    assert [s.type for s in sections] == ["education", "skills"]
+    assert len(sections[0].items) >= 1 and "BRAC UNIVERSITY" in sections[0].items[0].org
+
+
+def test_a_wrapped_line_with_a_capital_stays_in_its_bullet():
+    text = "Asha Rahman\nRESEARCH EXPERIENCE\n• Abstract published: “Using Chatbots for Learning: A Case\nStudy,” NBHRC, 2025.\n" \
+           "• Paper presented: “Deepfake Detection in\nUniversities,” ICIS 2025.\n• Poster on NLP"
+    research = parse_cv(text).sections[0]
+    assert len(research.items) == 1 and len(research.items[0].bullets) == 3
+    assert research.items[0].bullets[0].endswith("Case Study,” NBHRC, 2025.")

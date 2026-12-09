@@ -67,3 +67,15 @@ def test_empty_job_text_changes_nothing():
     base = cv()
     result = rank.deterministic(base, "")
     assert result.data == base and result.changes == []
+
+
+def test_skills_in_parentheses_stay_whole():
+    base = CVData(sections=[new_section("skills", [Item(title="Tools", text="Cloud (AWS, GCP), Docker, Git")])])
+    result = rank.deterministic(base, "We use Docker and Git on GCP.")
+    assert result.data.sections[0].items[0].text == "Cloud (AWS, GCP), Docker, Git"
+
+
+def test_a_reorder_never_makes_a_field_too_long():
+    base = CVData(sections=[new_section("skills", [Item(title="Tools", text="x," * 2400 + "Git")])])
+    result = rank.deterministic(base, "We use Git.")
+    CVData.model_validate(result.data.model_dump())  # within the field limits

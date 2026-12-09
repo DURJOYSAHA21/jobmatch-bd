@@ -13,7 +13,7 @@ import math
 import re
 from collections import Counter
 
-from app.cvdoc import CVData, Item, cv_text
+from app.cvdoc import CVData, Item, cv_text, split_list
 from app.nlp.extractor import extract_skills
 from app.tailor import Tailored
 
@@ -105,12 +105,13 @@ def deterministic(base: CVData, job_text: str) -> Tailored:
         if section.type != "skills":
             continue
         for item in section.items:
-            names = [n.strip() for n in item.text.split(",") if n.strip()]
+            names = split_list(item.text)
             wanted = [bool(extract_skills(n) & job_skills) for n in names]
             ordered = [n for n, w in zip(names, wanted) if w] + [n for n, w in zip(names, wanted) if not w]
-            if ordered != names:
+            joined = ", ".join(ordered)
+            if ordered != names and len(joined) <= 5000:  # cvdoc.Long
                 moved_skills = True
-                item.text = ", ".join(ordered)
+                item.text = joined
     if moved_skills:
         changes.append("Listed the skills this job asks for first.")
 

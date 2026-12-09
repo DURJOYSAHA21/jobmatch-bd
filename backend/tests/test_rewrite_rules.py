@@ -42,3 +42,24 @@ def test_summary_sentences_must_each_rephrase_one_cv_sentence():
     cv = ["Junior backend developer who likes APIs.", "Built REST APIs in Django."]
     assert summary_problems("Backend developer who likes APIs. Built Django REST APIs.", cv) == []
     assert summary_problems("Backend developer who builds REST APIs in Django.", cv)  # combines two
+
+
+@pytest.mark.parametrize("candidate, source", [
+    ("Built ten REST APIs", "Built REST APIs"),
+    ("Improved speed by twenty percent", "Improved speed"),
+    ("Built a million REST APIs", "Built REST APIs"),
+])
+def test_spelled_out_numbers_the_source_lacks_fail(candidate, source):
+    assert rewrite_problems(candidate, source)
+
+
+def test_a_number_word_the_source_has_passes():
+    assert rewrite_problems("Built two REST APIs in Django", "Built two Django REST APIs") == []
+
+
+@pytest.mark.parametrize("candidate, source", [
+    ("Senior engineer: built APIs", "Worked under a senior engineer to build APIs"),
+    ("Team lead deploying Docker", "Assisted the team lead with deploying Docker"),
+])
+def test_a_scope_word_taken_out_of_its_context_fails(candidate, source):
+    assert rewrite_problems(candidate, source)
