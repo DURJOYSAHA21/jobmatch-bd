@@ -11,11 +11,12 @@ const smallBtn =
 const primary =
   "bg-amber text-base font-semibold text-sm px-4 py-2 rounded-card hover:bg-amber-dim transition-colors disabled:opacity-60";
 
+// Shown when the CV was tailored without AI: it is the person's own text, reordered for the job.
 const NO_AI_NOTES = {
-  no_ai: "AI tailoring is off on this site, so here is what the job asks for that your CV doesn't mention.",
-  no_consent: "You chose not to use AI, so here is what the job asks for that your CV doesn't mention.",
-  quota: "You've used today's 3 AI tailorings. Here is what the job asks for that your CV doesn't mention.",
-  ai_failed: "The AI couldn't answer just now. Here is what the job asks for that your CV doesn't mention.",
+  no_ai: "AI rewriting is off on this site, so we reordered your CV for this job. The wording is all yours.",
+  no_consent: "Without AI, we reordered your CV for this job. The wording is all yours.",
+  quota: "You've used today's 3 AI rewrites, so we reordered your CV for this job. The wording is all yours.",
+  ai_failed: "The AI couldn't answer just now, so we reordered your CV for this job. The wording is all yours.",
 };
 
 /** Pick a job (one from our list, pasted text or a link) and tailor the base CV to it. */
@@ -26,7 +27,6 @@ export default function TailorPanel({ profile, job, onClearJob, onTailored, onPr
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [askConsent, setAskConsent] = useState(false);
-  const [gap, setGap] = useState(null); // the result when AI wasn't used
 
   const body = job ? { job_id: job.id } : mode === "text" ? { text } : { url };
   const ready = job || (mode === "text" ? text.trim() : url.trim());
@@ -34,11 +34,9 @@ export default function TailorPanel({ profile, job, onClearJob, onTailored, onPr
   const run = async () => {
     setBusy(true);
     setError(null);
-    setGap(null);
     try {
       const result = await api.tailorCV(profile.id, body);
-      if (result.document) onTailored(result);
-      else setGap(result);
+      onTailored(result);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -72,8 +70,8 @@ export default function TailorPanel({ profile, job, onClearJob, onTailored, onPr
         <>
           <p className="text-sm text-muted leading-relaxed">
             If you agree, your CV and the job description are sent to our AI provider (Groq) to suggest a tailored
-            version. Groq doesn't keep them or train on them. We ask only once. Without AI, you still see what the job
-            asks for that your CV doesn't mention.
+            version. Groq doesn't keep them or train on them. We ask only once. Without AI, we reorder your CV for the
+            job and show what it asks for that your CV doesn't mention.
           </p>
           <div className="flex flex-wrap gap-3">
             <button type="button" className={primary} onClick={() => answerConsent(true)}>
@@ -122,13 +120,6 @@ export default function TailorPanel({ profile, job, onClearJob, onTailored, onPr
         </>
       )}
       {error && <p className="text-sm text-coral">{error}</p>}
-      {gap && (
-        <div className="flex flex-col gap-2">
-          <p className="text-sm text-ink">{NO_AI_NOTES[gap.reason] ?? NO_AI_NOTES.no_ai}</p>
-          <p className="text-xs text-muted">Match score now: {Math.round(gap.score_before)}</p>
-          <Keywords words={gap.missing_keywords} />
-        </div>
-      )}
     </div>
   );
 }
@@ -162,8 +153,10 @@ export function TailorResult({ result, base, data, onAdd }) {
   return (
     <div className="bg-surface border border-line rounded-card p-4 flex flex-col gap-3 print:hidden">
       <p className="text-sm text-ink">
-        Match score: {Math.round(result.score_before)} → <strong>{Math.round(result.score_after)}</strong>. Check every
-        line before you send it: AI can make mistakes.
+        Match score: {Math.round(result.score_before)} → <strong>{Math.round(result.score_after)}</strong>.{" "}
+        {result.ai_used
+          ? "Check every line before you send it: AI can make mistakes."
+          : NO_AI_NOTES[result.reason] ?? NO_AI_NOTES.no_ai}
       </p>
       {result.changes.length > 0 && (
         <ul className="list-disc pl-5 text-sm text-muted">

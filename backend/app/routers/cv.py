@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from app import cvimport, cvparse, jobtext, llm, models, tailor
+from app import cvimport, cvparse, jobtext, llm, models, rank, tailor
 from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, AI_TAILORS_PER_DAY, MAX_CV_MB
 from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
 from app.nlp.matcher import compute_match
@@ -240,7 +240,7 @@ class TailorIn(BaseModel):
 
 
 class TailorOut(BaseModel):
-    document: DocumentOut | None  # the saved tailored CV; None when AI wasn't used
+    document: DocumentOut | None  # the saved tailored CV (by AI, or by rank.py without it)
     ai_used: bool
     reason: str  # as ImportOut.reason
     missing_keywords: list[str]  # shown as "add only if true", never added by us
@@ -261,9 +261,9 @@ def _scored_as(profile: models.Profile, data: CVData) -> SimpleNamespace:
 @router.post("/{profile_id}/tailor", response_model=TailorOut)
 def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
     """
-    Tailor the base CV to one job. With AI (consent, quota, a key) the result
-    is saved as a "tailored" document; without, only the keyword gap and the
-    current score come back, so the feature still helps.
+    Tailor the base CV to one job and save it as a "tailored" document. With AI
+    (consent, quota, a key) the model proposes wording that tailor.py checks;
+    without AI, or when it fails, rank.py reorders what the person wrote.
     """
     base_doc = db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="base").first()
     if base_doc is None:
@@ -286,8 +286,11 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
 
     job_like = SimpleNamespace(title=job.title if job else "", description=text, location=job.location if job else "")
     before = compute_match(_scored_as(profile, base), job_like)
-    gap = before.missing_skills
+    if db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="tailored").count() >= MAX_TAILORED:
+        raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
 
+    result = None
+    reason = ""
     if not llm.available():
         reason = "no_ai"
     elif profile.ai_consent_at is None:
@@ -298,25 +301,24 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
     ):
         reason = "quota"
     else:
-        if db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="tailored").count() >= MAX_TAILORED:
-            raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
         try:
             result = tailor.tailor(base, text)
         except llm.Unavailable as exc:
             logger.warning("AI tailoring failed: %s", exc)
             reason = "ai_failed"
         else:
-            title = f"CV for {job.title} at {job.company}" if job else "CV for a pasted job"
-            doc = models.CVDocument(
-                profile_id=profile.id, kind="tailored", title=title[:200], template=base_doc.template,
-                data=_dump(result.data), job_id=job.id if job else None, job_snapshot=text,
-            )
-            db.add(doc)
             db.add(models.AIUsage(profile_id=profile.id, kind="tailor"))
-            db.commit()
-            after = compute_match(_scored_as(profile, result.data), job_like)
-            missing = list(dict.fromkeys([*result.missing_keywords, *after.missing_skills]))
-            return TailorOut(document=_out(doc), ai_used=True, reason="", missing_keywords=missing,
-                             changes=result.changes, score_before=before.overall_score, score_after=after.overall_score)
-    return TailorOut(document=None, ai_used=False, reason=reason, missing_keywords=gap, changes=[],
-                     score_before=before.overall_score, score_after=None)
+    if result is None:
+        result = rank.deterministic(base, text)
+
+    title = f"CV for {job.title} at {job.company}" if job else "CV for a pasted job"
+    doc = models.CVDocument(
+        profile_id=profile.id, kind="tailored", title=title[:200], template=base_doc.template,
+        data=_dump(result.data), job_id=job.id if job else None, job_snapshot=text,
+    )
+    db.add(doc)
+    db.commit()
+    after = compute_match(_scored_as(profile, result.data), job_like)
+    missing = list(dict.fromkeys([*result.missing_keywords, *after.missing_skills]))
+    return TailorOut(document=_out(doc), ai_used=not reason, reason=reason, missing_keywords=missing,
+                     changes=result.changes, score_before=before.overall_score, score_after=after.overall_score)

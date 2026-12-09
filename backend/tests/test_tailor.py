@@ -123,13 +123,22 @@ def consent(client, p):
     assert client.post(f"/cv/{p['id']}/ai-consent", headers=auth(p)).status_code == 200
 
 
-def test_without_ai_the_keyword_gap_is_still_shown(seeded_client):
+def test_without_ai_a_tailored_cv_is_made_by_rules(seeded_client, db):
     p = with_base_cv(seeded_client)
     res = seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p))
     assert res.status_code == 200, res.text
     body = res.json()
-    assert body["ai_used"] is False and body["reason"] == "no_ai" and body["document"] is None
+    assert body["ai_used"] is False and body["reason"] == "no_ai"
+    assert body["document"]["kind"] == "tailored" and body["score_after"] is not None
     assert "Kubernetes" in body["missing_keywords"] and 0 <= body["score_before"] <= 100
+    assert db.query(models.AIUsage).count() == 0
+
+
+def test_the_twenty_tailored_limit_applies_without_ai_too(seeded_client):
+    p = with_base_cv(seeded_client)
+    for _ in range(20):
+        seeded_client.post(f"/cv/{p['id']}/documents", json={"data": sample(), "kind": "tailored"}, headers=auth(p))
+    assert seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p)).status_code == 409
 
 
 def test_tailoring_saves_a_tailored_copy_for_the_job(seeded_client, ai, db):
@@ -175,6 +184,7 @@ def test_a_model_failure_falls_back_and_uses_no_quota(seeded_client, monkeypatch
     consent(seeded_client, p)
     body = seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p)).json()
     assert body["reason"] == "ai_failed" and body["missing_keywords"]
+    assert body["document"]["kind"] == "tailored"  # made by rules instead
     assert db.query(models.AIUsage).count() == 0
 
 
