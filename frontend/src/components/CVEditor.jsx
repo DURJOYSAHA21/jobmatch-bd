@@ -25,6 +25,7 @@ const primary =
   "bg-amber text-base font-semibold text-sm px-4 py-2 rounded-card hover:bg-amber-dim transition-colors disabled:opacity-60";
 
 const IMPORT_NOTES = {
+  rules: "We sorted your CV into sections. Check each part against your file, then save.",
   no_ai: "We put the text of your file in one section. Split it into the sections you want, then save.",
   no_consent: "AI wasn't used, so the text of your file is in one section. Split it up, then save.",
   quota: "You've used today's AI imports, so the text is in one section. Split it up, then save.",
@@ -124,8 +125,7 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
     const file = e.target.files?.[0];
     if (fileRef.current) fileRef.current.value = "";
     if (!file) return;
-    if (profile.ai_available && !profile.ai_consent_at) setAskConsent(file);
-    else runImport(file);
+    runImport(file); // asks for AI consent only if the rules couldn't sort the file (reason "no_consent")
   };
 
   const answerConsent = async (agree) => {

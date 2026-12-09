@@ -227,3 +227,22 @@ def test_ai_failure_is_logged_without_the_cv(seeded_client, monkeypatch, caplog)
         upload(seeded_client, p, docx_bytes(["Asha Rahman"]))
     assert "AI import failed: HTTP 401" in caplog.text
     assert "Asha Rahman" not in caplog.text
+
+
+def test_import_sorts_by_rules_without_ai(seeded_client, ai, db):
+    """A CV with headings is sorted by rules: no AI call, no quota used, even with consent."""
+    from test_cvparse import SAMPLE
+
+    p = make_profile(seeded_client)
+    consent(seeded_client, p)
+    body = upload(seeded_client, p, docx_bytes(SAMPLE.splitlines())).json()
+    assert body["ai_used"] is False and body["reason"] == "rules"
+    assert [s["heading"] for s in body["data"]["sections"]][:2] == ["Summary", "Projects"]
+    assert ai == [] and db.query(models.AIUsage).count() == 0
+
+
+def test_file_without_headings_still_goes_to_ai(seeded_client, ai):
+    p = make_profile(seeded_client)
+    consent(seeded_client, p)
+    body = upload(seeded_client, p, docx_bytes(["Asha Rahman", "I build web apps in Python."])).json()
+    assert body["ai_used"] is True and len(ai) == 1

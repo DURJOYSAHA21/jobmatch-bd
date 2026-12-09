@@ -12,7 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
-from app import cvimport, jobtext, llm, models, tailor
+from app import cvimport, cvparse, jobtext, llm, models, tailor
 from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, AI_TAILORS_PER_DAY, MAX_CV_MB
 from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
 from app.nlp.matcher import compute_match
@@ -178,8 +178,9 @@ def import_cv(
 ):
     """
     Turn a PDF or DOCX into a CV draft for the user to review; nothing is
-    saved here. AI structures it when the user agreed and has quota left;
-    otherwise the text comes back in one section to split up by hand.
+    saved here. Rules sort a CV with headings (app/cvparse.py); AI is used only
+    when they can't, the user agreed and has quota left; otherwise the text
+    comes back in one section to split up by hand.
     """
     max_bytes = int(MAX_CV_MB * 1024 * 1024)
     data = file.file.read(max_bytes + 1)
@@ -190,6 +191,9 @@ def import_cv(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    parsed = cvparse.parse_cv(text)
+    if cvparse.found_sections(parsed) >= 2:
+        return ImportOut(data=parsed, ai_used=False, reason="rules")
     if not llm.available():
         reason = "no_ai"
     elif profile.ai_consent_at is None:
