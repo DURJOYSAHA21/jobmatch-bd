@@ -57,6 +57,7 @@ def test_himalayas_keeps_worldwide_and_bangladesh_jobs(net):
     assert job["source_attribution_url"] == "https://himalayas.app/companies/acme/jobs/backend-engineer"
     assert "<p>" not in job["description"] and "Python" in job["description"]
     assert job["deadline"] == date(2030, 1, 1)
+    assert job["posted_on"] == date(2025, 12, 6)  # pubDate
 
 
 def test_himalayas_follows_the_cursor_a_few_pages(net):
@@ -81,6 +82,7 @@ def test_remoteok_skips_the_legal_notice_and_keeps_worldwide_jobs(net):
     assert [j["company"] for j in jobs] == ["Beta"]
     assert jobs[0]["source"] == "remoteok" and jobs[0]["source_attribution_url"] == "https://remoteOK.com/remote-jobs/1"
     assert jobs[0]["apply_url"] == "https://remoteOK.com/l/1"
+    assert jobs[0]["posted_on"] == date(2026, 12, 5)
 
 
 def test_company_boards_greenhouse_lever_ashby(net):

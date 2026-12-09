@@ -61,7 +61,9 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 **Data model** (`backend/app/models.py`):
 - `Job`: title, company, description, location, source_url, apply_url, source_attribution_url, source (`jsearch` |
   `himalayas` | `remoteok` | `greenhouse:<slug>` | `lever:<slug>` | `ashby:<slug>` | `seed` | `legacy`), created_at,
-  deadline (nullable), last_seen_at (last fetch that still listed it)
+  deadline (nullable), last_seen_at (last fetch that still listed it),
+  posted_on (the source's posting date; none for company boards). `source = old`: rows from the pre-Alembic
+  database, hidden until a fetch lists them again
 - `Profile`: name, email (alerts opt-in), education, skills (comma text),
   interests, experience, location, access_token_hash, google_sub,
   google_email, created_at

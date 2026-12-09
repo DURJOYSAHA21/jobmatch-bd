@@ -234,7 +234,8 @@ New jobs are de-duplicated by title + company before they're saved.
 
 **Deadlines:** JSearch gives an expiry date, which is stored. A job closes the day after its deadline
 (Bangladesh time). A job without one is hidden once no fetch has seen it for `JOB_MAX_AGE_DAYS`
-(default 45). Closed jobs stay in your shortlist, marked "Closed".
+(default 45), or once it was posted more than `JOB_MAX_POSTED_DAYS` ago (default 90; company boards send no date and
+list only open roles). Closed jobs stay in your shortlist, marked "Closed".
 
 **Only sources whose terms allow this use.** The old LinkedIn and BDjobs scrapers were removed
 because those sites' terms forbid automated collection. Their jobs were deleted, except ones someone

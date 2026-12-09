@@ -157,9 +157,9 @@ def run_fetch(monkeypatch, db, scraped):
     return asyncio.run(manager.fetch_and_store(db, source="jsearch"))
 
 
-def scraped_job(title, deadline=None):
+def scraped_job(title, deadline=None, posted_on=None):
     return {"title": title, "company": "Acme", "description": "Python", "location": "Dhaka",
-            "source_url": "", "deadline": deadline, "source": "jsearch"}
+            "source_url": "", "deadline": deadline, "posted_on": posted_on, "source": "jsearch"}
 
 
 def test_fetch_skips_jobs_already_closed(client, db, monkeypatch):
@@ -197,3 +197,45 @@ def test_refetch_never_shortens_a_deadline(client, db, monkeypatch):
     run_fetch(monkeypatch, db, [scraped_job("Role", today_bd() + timedelta(days=1))])
     db.expire_all()
     assert db.get(models.Job, job_id).deadline == later
+
+
+# ── Posting date (JOB_MAX_POSTED_DAYS, 90) ──
+
+def test_jobs_posted_more_than_90_days_ago_are_hidden(client, db):
+    today = today_bd()
+    add_job(db, "Posted 91 Days Ago", source="jsearch", posted_on=today - timedelta(days=91), last_seen_at=utcnow())
+    add_job(db, "Posted 89 Days Ago", source="jsearch", posted_on=today - timedelta(days=89), last_seen_at=utcnow())
+    add_job(db, "Old Post, Deadline Ahead", source="jsearch", posted_on=today - timedelta(days=200),
+            deadline=today + timedelta(days=5))
+    # Company boards list only open roles and send no date: still shown.
+    add_job(db, "Board Role", source="greenhouse:acme", last_seen_at=utcnow())
+    titles = {j["title"] for j in client.get("/jobs").json()}
+    assert titles == {"Posted 89 Days Ago", "Old Post, Deadline Ahead", "Board Role"}
+
+
+def test_jobs_from_the_old_database_are_hidden(client, db):
+    add_job(db, "Old Database Job", source="old", last_seen_at=utcnow())
+    assert client.get("/jobs").json() == []
+    assert client.get("/jobs/count").json() == {"count": 0, "total": 1}
+
+
+def test_fetch_skips_jobs_posted_too_long_ago(client, db, monkeypatch):
+    today = today_bd()
+    result = run_fetch(monkeypatch, db, [
+        scraped_job("Ancient Role", posted_on=today - timedelta(days=120)),
+        scraped_job("Fresh Role", posted_on=today - timedelta(days=3)),
+    ])
+    assert result["sources"]["jsearch"]["too_old"] == 1
+    job = db.query(models.Job).one()
+    assert (job.title, job.posted_on) == ("Fresh Role", today - timedelta(days=3))
+
+
+def test_refetch_brings_back_an_old_database_job_with_its_date(client, db, monkeypatch):
+    job_id = add_job(db, "Role", source="old")
+    db.query(models.Job).filter_by(id=job_id).update({"company": "Acme"})
+    db.commit()
+    run_fetch(monkeypatch, db, [scraped_job("Role", posted_on=today_bd() - timedelta(days=2))])
+    db.expire_all()
+    job = db.get(models.Job, job_id)
+    assert (job.source, job.posted_on) == ("jsearch", today_bd() - timedelta(days=2))
+    assert [j["id"] for j in client.get("/jobs").json()] == [job_id]

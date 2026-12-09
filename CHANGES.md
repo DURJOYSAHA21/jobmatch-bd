@@ -791,3 +791,34 @@ answer away.
 ### Learned
 
 - The page's profile can be older than the server's settings: decide from the server's answer, not the cached flag.
+
+## Step 19: Hide jobs posted more than 90 days ago (2026-12-09)
+
+### Why
+
+The live site listed jobs posted months ago that no longer hire. 157 of its 184 jobs came from the pre-Alembic database
+with no source and no posting date, and their age counted from the day they were copied (27 Nov). JSearch was asked for
+jobs of any age, and no source's posting date was stored.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/models.py`, migration 0008 | `Job.posted_on`; rows with no source become `source = 'old'` |
+| `backend/app/deadlines.py`, `config.py` | `open_jobs_filter` hides `old` rows and jobs without a deadline posted more than `JOB_MAX_POSTED_DAYS` (90) ago; `posted_too_long_ago()` |
+| `backend/app/fetchers/jsearch.py` | `date_posted=month`; posting date from `job_posted_at_timestamp` or `job_posted_at_datetime_utc` |
+| `backend/app/fetchers/feeds.py` | Posting date from Himalayas `pubDate` and Remote OK `epoch`/`date`; company boards send none (they list only open roles) |
+| `backend/app/fetchers/manager.py` | Skips jobs posted too long ago (`too_old` count); a fetch that lists an `old` row again gives it its source and date |
+| `.env.example` (both), README, DEPLOY, CONTEXT | `JOB_MAX_POSTED_DAYS` |
+
+### Tested
+
+- `python -m pytest`: 354 passed.
+- New tests: 89 vs 91 days, a deadline ahead overrides the posting date, company boards without a date stay,
+  `old` rows hidden and brought back by a fetch, too-old jobs skipped at fetch, posting dates from each feed, and the
+  migration marks pre-Alembic rows `old`.
+- Not run: a real fetch.
+
+### Learned
+
+- "Still listed" isn't "still hiring" for aggregators: their posting date has to count too.

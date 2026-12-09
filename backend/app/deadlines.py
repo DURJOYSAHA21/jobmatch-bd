@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta, timezone
 from sqlalchemy import and_, func, or_
 
 from app import models
-from app.config import JOB_MAX_AGE_DAYS
+from app.config import JOB_MAX_AGE_DAYS, JOB_MAX_POSTED_DAYS
 
 # Bangladesh has no daylight saving, so a fixed offset is exact and avoids
 # depending on tzdata being installed in the container.
@@ -39,9 +39,15 @@ def open_jobs_filter(today: date | None = None, now: datetime | None = None):
     today = today or today_bd()
     conditions = [
         or_(models.Job.deadline.is_(None), models.Job.deadline >= today),
-        # Leftovers of the removed scrapers only live on in users' trackers.
-        models.Job.source != "legacy",
+        # Leftovers of the removed scrapers only live on in users' trackers; "old" rows came from the
+        # pre-Alembic database with no source or posting date (migration 0008), until a fetch sees them again.
+        models.Job.source.notin_(("legacy", "old")),
     ]
+    if JOB_MAX_POSTED_DAYS > 0:
+        posted_cutoff = today - timedelta(days=JOB_MAX_POSTED_DAYS)
+        conditions.append(or_(
+            models.Job.deadline.isnot(None), models.Job.posted_on.is_(None), models.Job.posted_on >= posted_cutoff
+        ))
     if JOB_MAX_AGE_DAYS > 0:
         cutoff = (now or utcnow()) - timedelta(days=JOB_MAX_AGE_DAYS)
         last_seen = func.coalesce(models.Job.last_seen_at, models.Job.created_at)
@@ -51,6 +57,13 @@ def open_jobs_filter(today: date | None = None, now: datetime | None = None):
 
 def is_expired(deadline: date | None, today: date | None = None) -> bool:
     return deadline is not None and deadline < (today or today_bd())
+
+
+def posted_too_long_ago(posted_on: date | None, today: date | None = None) -> bool:
+    """The same cutoff as open_jobs_filter, for a job about to be stored."""
+    if not posted_on or JOB_MAX_POSTED_DAYS <= 0:
+        return False
+    return posted_on < (today or today_bd()) - timedelta(days=JOB_MAX_POSTED_DAYS)
 
 
 # ── Parsing deadlines out of source data ─────────────────────────────────

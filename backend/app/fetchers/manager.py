@@ -18,7 +18,7 @@ import numpy as np
 from sqlalchemy.orm import Session, load_only
 
 from app import models
-from app.deadlines import is_expired, open_jobs_filter, utcnow
+from app.deadlines import is_expired, open_jobs_filter, posted_too_long_ago, utcnow
 from app.accounts import cleanup as account_cleanup
 from app.fetchers.feeds import fetch_board_jobs, fetch_himalayas_jobs, fetch_remoteok_jobs
 from app.fetchers.jsearch import fetch_jsearch_jobs
@@ -70,7 +70,7 @@ async def fetch_and_store(
 
     # ── Deduplicate against existing DB jobs ──
     existing: dict[str, models.Job] = {}
-    columns = (models.Job.title, models.Job.company, models.Job.deadline, models.Job.last_seen_at)
+    columns = (models.Job.title, models.Job.company, models.Job.source, models.Job.deadline, models.Job.last_seen_at)
     # Legacy rows (app/compliance.py) are hidden; a fresh licensed copy of the same job must be inserted.
     for db_job in db.query(models.Job).options(load_only(*columns)).filter(models.Job.source != "legacy"):
         existing[_dedup_key(db_job.title, db_job.company)] = db_job
@@ -83,16 +83,24 @@ async def fetch_and_store(
         group = job.pop("_group", None)
         source_name = job.pop("source", "unknown")
         deadline = job.get("deadline")
+        posted_on = job.get("posted_on")
 
         if key in existing:
             # Still listed at the source, so still open: refresh it, and take
             # a later deadline if the posting was extended or re-posted.
             known = existing[key]
             known.last_seen_at = now
+            if known.source == "old":  # a row from the old database, now with a source and a date
+                known.source, known.posted_on = source_name, posted_on
             if deadline and (known.deadline is None or deadline > known.deadline):
                 known.deadline = deadline
             if group in results:
                 results[group]["skipped"] += 1
+            continue
+
+        if posted_too_long_ago(posted_on) and not deadline:
+            if group in results:
+                results[group]["too_old"] = results[group].get("too_old", 0) + 1
             continue
 
         if is_expired(deadline):
@@ -111,6 +119,7 @@ async def fetch_and_store(
             source_attribution_url=job.get("source_attribution_url", ""),
             source=source_name,
             deadline=deadline,
+            posted_on=posted_on,
             last_seen_at=now,
         )
         db.add(db_job)

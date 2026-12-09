@@ -20,7 +20,7 @@ from urllib.parse import quote
 import httpx
 
 from app.config import USER_AGENT
-from app.deadlines import date_from_timestamp
+from app.deadlines import date_from_timestamp, parse_date
 from app.jobtext import _html_text
 from app.nlp.extractor import extract_skills
 
@@ -70,11 +70,12 @@ def _open_to_bangladesh(location: str) -> bool:
     return any(w in loc for w in OPEN_WORDS) and "only" not in loc
 
 
-def _job(title, company, description, location, source_url, apply_url, attribution, source, deadline=None) -> dict:
+def _job(title, company, description, location, source_url, apply_url, attribution, source, deadline=None,
+         posted_on=None) -> dict:
     return {"title": (title or "").strip()[:200], "company": (company or "").strip()[:200],
             "description": description.strip()[:5000], "location": location[:200], "source_url": source_url[:500],
             "apply_url": apply_url[:500], "source_attribution_url": attribution[:500], "source": source,
-            "deadline": deadline}
+            "deadline": deadline, "posted_on": posted_on}
 
 
 async def fetch_himalayas_jobs() -> list[dict]:
@@ -93,7 +94,7 @@ async def fetch_himalayas_jobs() -> list[dict]:
                 location = "Remote" + (f" ({', '.join(limits)})" if limits else "")
                 jobs.append(_job(item.get("title"), item.get("companyName"), description, location, page,
                                  item.get("applicationLink") or page, page, "himalayas",
-                                 date_from_timestamp(item.get("expiryDate"))))
+                                 date_from_timestamp(item.get("expiryDate")), date_from_timestamp(item.get("pubDate"))))
             cursor = data.get("nextCursor")
             if not cursor:
                 break
@@ -116,7 +117,8 @@ async def fetch_remoteok_jobs() -> list[dict]:
             continue
         page = item.get("url") or ""
         jobs.append(_job(item.get("position"), item.get("company"), description, "Remote (Worldwide)", page,
-                         item.get("apply_url") or page, page, "remoteok"))
+                         item.get("apply_url") or page, page, "remoteok",
+                         posted_on=date_from_timestamp(item.get("epoch")) or parse_date(item.get("date"))))
     return [j for j in jobs if j["title"] and j["company"] and j["source_url"]]
 
 

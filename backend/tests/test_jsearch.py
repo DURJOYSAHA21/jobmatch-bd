@@ -18,3 +18,11 @@ def test_empty_or_odd_responses_give_no_jobs():
 
 def test_uses_the_current_search_endpoint():
     assert jsearch.JSEARCH_URL == "https://jsearch.p.rapidapi.com/search-v2"
+
+
+def test_posting_date_from_timestamp_or_iso_string():
+    from datetime import date
+
+    assert jsearch._posted_on({"job_posted_at_timestamp": 1764979200}) == date(2025, 12, 6)
+    assert jsearch._posted_on({"job_posted_at_datetime_utc": "2026-11-30T08:00:00.000Z"}) == date(2026, 11, 30)
+    assert jsearch._posted_on({}) is None

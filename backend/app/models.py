@@ -28,6 +28,8 @@ class Job(Base):
     deadline: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     # Last time a fetch saw this posting still listed. NULL = only created_at.
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
+    # The day the source says it was posted; None when the source doesn't say (company boards).
+    posted_on: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
     # The description's embedding (float32 bytes), saved when jobs are fetched
     # so the Matches page only has to encode the profile. embedding_key is
     # embeddings.text_key() of the description it was made from, so an edited

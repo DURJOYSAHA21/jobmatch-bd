@@ -67,6 +67,8 @@ async def fetch_jsearch_jobs(
                         "query": query,
                         "num_pages": str(num_pages),
                         "country": "bd",
+                        # JSearch has no "3 months"; older posts would only be hidden (JOB_MAX_POSTED_DAYS).
+                        "date_posted": "month",
                     },
                 )
                 resp.raise_for_status()
@@ -91,6 +93,7 @@ async def fetch_jsearch_jobs(
                         "location": _build_location(item),
                         "source_url": item.get("job_apply_link") or "",
                         "deadline": _deadline(item),
+                        "posted_on": _posted_on(item),
                         "source": "jsearch",
                     })
 
@@ -132,4 +135,10 @@ def _deadline(item: dict):
     """JSearch gives the offer's expiry as a timestamp and/or an ISO string."""
     return date_from_timestamp(item.get("job_offer_expiration_timestamp")) or parse_date(
         item.get("job_offer_expiration_datetime_utc")
+    )
+
+
+def _posted_on(item: dict):
+    return date_from_timestamp(item.get("job_posted_at_timestamp")) or parse_date(
+        item.get("job_posted_at_datetime_utc")
     )

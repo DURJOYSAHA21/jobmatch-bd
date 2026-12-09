@@ -123,6 +123,8 @@ WORKER_TICK_SECONDS = int(os.getenv("WORKER_TICK_SECONDS", "3600"))
 # seen them for this many days. Jobs with a deadline close the day after it.
 # 0 = never hide jobs that have no deadline.
 JOB_MAX_AGE_DAYS = int(os.getenv("JOB_MAX_AGE_DAYS", "45"))
+# Jobs without a deadline posted longer ago than this are hidden, even if a source still lists them. 0 = off.
+JOB_MAX_POSTED_DAYS = int(os.getenv("JOB_MAX_POSTED_DAYS", "90"))
 
 # "Sign in with Google": the OAuth 2.0 Web client ID from Google Cloud Console
 # (APIs & Services → Credentials). The frontend needs the same value as

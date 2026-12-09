@@ -47,7 +47,8 @@ def test_database_from_before_alembic_upgrades(tmp_path):
         )
     command.upgrade(cfg, "head")
     with engine.connect() as conn:
-        assert conn.exec_driver_sql("SELECT source FROM jobs").scalar_one() == ""
+        # No source and no posting date: marked "old" and hidden (CHANGES.md step 19).
+        assert conn.exec_driver_sql("SELECT source FROM jobs").scalar_one() == "old"
 
 
 def test_start_up_migration_adopts_a_database_from_before_alembic(tmp_path):
