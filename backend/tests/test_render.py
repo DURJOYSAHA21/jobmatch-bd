@@ -59,3 +59,42 @@ def test_too_long_is_refused():
 def test_unknown_template_is_refused():
     with pytest.raises(pdf.RenderError):
         pdf.render_pdf(CVData(), "fancy")
+
+
+# --- Word ------------------------------------------------------------------------
+
+
+def docx_paragraphs(data: bytes):
+    import docx
+
+    doc = docx.Document(io.BytesIO(data))
+    assert not doc.tables  # ATS parsers read plain paragraphs best
+    return [(p.style.name, p.text) for p in doc.paragraphs]
+
+
+def test_docx_has_headings_and_bullets():
+    from app.render.docx import render_docx
+
+    paras = docx_paragraphs(render_docx(CVData.model_validate(sample())))
+    assert paras[0] == ("Heading 1", "Asha Rahman")
+    headings = [text for style, text in paras if style == "Heading 2"]
+    assert headings == ["Summary", "Experience", "Education", "Skills"]  # the hidden one is left out
+    assert ("List Bullet", "Built REST APIs in Django") in paras
+    texts = "\n".join(text for _, text in paras)
+    assert "Languages: Python, SQL" in texts and "asha@example.com" in texts and "2025-01" in texts
+    assert "hidden words" not in texts
+
+
+def test_docx_of_an_empty_cv():
+    from app.render.docx import render_docx
+
+    assert render_docx(CVData()).startswith(b"PK")
+
+
+def test_docx_too_long_is_refused():
+    from app.render.docx import render_docx
+
+    data = sample()
+    data["sections"][0]["items"] = [{"text": "x" * 5000}] * 7
+    with pytest.raises(pdf.RenderError):
+        render_docx(CVData.model_validate(data))
