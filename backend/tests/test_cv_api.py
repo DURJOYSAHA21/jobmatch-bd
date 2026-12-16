@@ -100,3 +100,67 @@ def test_a_cv_over_200k_characters_is_refused(seeded_client):
         for i in range(25)
     ]  # each field is within its limit, the whole is ~250k
     assert create(seeded_client, p, data=data).status_code == 422
+
+
+# --- PDF and Word downloads ------------------------------------------------------
+
+
+def test_download_pdf_and_docx(seeded_client):
+    p = make_profile(seeded_client)
+    doc = create(seeded_client, p).json()
+    url = f"/cv/{p['id']}/documents/{doc['id']}"
+    res = seeded_client.get(f"{url}/pdf", headers=auth(p))
+    assert res.status_code == 200 and res.headers["content-type"] == "application/pdf"
+    assert res.content.startswith(b"%PDF") and 'attachment; filename="My CV.pdf"' == res.headers["content-disposition"]
+    res = seeded_client.get(f"{url}/docx", headers=auth(p))
+    assert res.status_code == 200 and res.content.startswith(b"PK")
+    assert res.headers["content-type"].startswith("application/vnd.openxmlformats-officedocument")
+    assert res.headers["content-disposition"].endswith('.docx"')
+
+
+def test_download_uses_the_saved_template(seeded_client, monkeypatch):
+    from app.render import pdf
+
+    seen = []
+    monkeypatch.setattr(pdf, "render_pdf", lambda data, template: seen.append(template) or b"%PDF-fake")
+    p = make_profile(seeded_client)
+    doc = create(seeded_client, p, template="compact").json()
+    assert doc["template"] == "compact"
+    seeded_client.get(f"/cv/{p['id']}/documents/{doc['id']}/pdf", headers=auth(p))
+    assert seen == ["compact"]
+
+
+def test_only_the_owner_can_download(seeded_client):
+    owner, other = make_profile(seeded_client), make_profile(seeded_client)
+    doc = create(seeded_client, owner).json()
+    for fmt in ("pdf", "docx"):
+        res = seeded_client.get(f"/cv/{owner['id']}/documents/{doc['id']}/{fmt}", headers=auth(other))
+        assert res.status_code == 403
+
+
+def test_download_of_an_unknown_document_is_404(seeded_client):
+    p = make_profile(seeded_client)
+    assert seeded_client.get(f"/cv/{p['id']}/documents/99999/pdf", headers=auth(p)).status_code == 404
+
+
+def test_download_filename_is_safe(seeded_client):
+    p = make_profile(seeded_client)
+    doc = create(seeded_client, p, title='a"b/c\\d\r\nä;x').json()
+    res = seeded_client.get(f"/cv/{p['id']}/documents/{doc['id']}/pdf", headers=auth(p))
+    assert res.headers["content-disposition"] == 'attachment; filename="a b c d x.pdf"'
+    doc = create(seeded_client, p, kind="tailored", title="ä").json()
+    res = seeded_client.get(f"/cv/{p['id']}/documents/{doc['id']}/docx", headers=auth(p))
+    assert res.headers["content-disposition"] == 'attachment; filename="cv.docx"'
+
+
+def test_a_render_failure_is_a_clear_error(seeded_client, monkeypatch):
+    from app.render import pdf
+
+    def busy(data, template):
+        raise pdf.RenderBusy("Too many CVs are being made right now.")
+
+    monkeypatch.setattr(pdf, "render_pdf", busy)
+    p = make_profile(seeded_client)
+    doc = create(seeded_client, p).json()
+    res = seeded_client.get(f"/cv/{p['id']}/documents/{doc['id']}/pdf", headers=auth(p))
+    assert res.status_code == 503 and "Too many" in res.json()["detail"]

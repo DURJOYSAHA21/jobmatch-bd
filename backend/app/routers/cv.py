@@ -4,11 +4,12 @@ require_profile_owner, and a document is looked up together with its
 profile id, so another user's document id gives 404.
 """
 import logging
+import re
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
@@ -16,6 +17,7 @@ from app import cvimport, cvparse, jobtext, llm, models, rank, tailor
 from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, AI_TAILORS_PER_DAY, MAX_CV_MB
 from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
 from app.nlp.matcher import compute_match
+from app.render import docx as docx_render, pdf
 from app.database import get_db
 from app.security import require_profile_owner
 
@@ -24,7 +26,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/cv", tags=["cv"])
 
 MAX_TAILORED = 20
-Template = Literal["classic", "modern"]
+Template = Literal["classic", "modern", "compact"]  # app/render/pdf.py TEMPLATES
 
 
 class DocumentIn(BaseModel):
@@ -142,6 +144,41 @@ def update_document(
     db.commit()
     db.refresh(doc)
     return _out(doc)
+
+
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def _file(doc: models.CVDocument, content: bytes, media_type: str, ext: str) -> Response:
+    # ASCII letters, digits, spaces, _ and - only: quotes, slashes or line breaks could break the header.
+    name = " ".join(re.sub(r"[^A-Za-z0-9 _-]+", " ", doc.title).split())[:80] or "cv"
+    return Response(content, media_type=media_type,
+                    headers={"Content-Disposition": f'attachment; filename="{name}.{ext}"'})
+
+
+def _rendered(render, *args) -> bytes:
+    try:
+        return render(*args)
+    except pdf.RenderBusy as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except pdf.RenderError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/{profile_id}/documents/{doc_id}/pdf")
+def download_pdf(doc_id: int, profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
+    """The CV as a PDF in its saved template (app/render/pdf.py)."""
+    doc = _document(db, profile, doc_id)
+    data = CVData.model_validate_json(doc.data)
+    return _file(doc, _rendered(pdf.render_pdf, data, doc.template), "application/pdf", "pdf")
+
+
+@router.get("/{profile_id}/documents/{doc_id}/docx")
+def download_docx(doc_id: int, profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
+    """The CV as a plain Word file (app/render/docx.py)."""
+    doc = _document(db, profile, doc_id)
+    data = CVData.model_validate_json(doc.data)
+    return _file(doc, _rendered(docx_render.render_docx, data), DOCX_TYPE, "docx")
 
 
 @router.delete("/{profile_id}/documents/{doc_id}")
