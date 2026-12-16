@@ -9,6 +9,7 @@ import {
   newSection,
   removeAt,
   replaceAt,
+  saveBase,
   SECTION_TYPES,
   SPECIAL_LABELS,
 } from "../cvedit";
@@ -46,6 +47,7 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
   const [askConsent, setAskConsent] = useState(null); // the file waiting for an answer
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [generation, setGeneration] = useState(0); // remounts the editor when the base CV is replaced
   const fileRef = useRef(null);
 
   useEffect(() => {
@@ -115,7 +117,8 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
         setAskConsent(file);
         return;
       }
-      setDraft({ data: result.data, note: IMPORT_NOTES[result.reason] ?? IMPORT_NOTES.no_ai });
+      const note = IMPORT_NOTES[result.reason] ?? IMPORT_NOTES.no_ai;
+      setDraft({ data: result.data, note: doc ? `${note} Saving replaces your current CV.` : note });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -160,10 +163,15 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
     setBusy(true);
     setError(null);
     try {
-      const saved = await api.createCV(profile.id, { title: "My CV", data: draft.data, template: "classic" });
-      setDoc(saved);
-      setCurrent(saved);
-      setDocs([saved]);
+      const saved = await saveBase(doc, draft.data, {
+        create: (body) => api.createCV(profile.id, body),
+        update: (id, body) => api.updateCV(profile.id, id, body),
+      });
+      const full = await api.getCV(profile.id, saved.id ?? doc.id);
+      setDoc(full);
+      setCurrent(full);
+      setDocs(await api.listCVs(profile.id)); // keeps the tailored copies
+      setGeneration((g) => g + 1);
       setDraft(null);
       await refreshProfile();
     } catch (err) {
@@ -271,6 +279,21 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
           )}
         </div>
       )}
+      {current.kind === "base" && (
+        <div className="flex flex-wrap items-center gap-3 print:hidden">
+          <button type="button" className={smallBtn} disabled={busy} onClick={() => fileRef.current?.click()}>
+            {busy ? "Reading your file…" : "Replace from a PDF or Word file"}
+          </button>
+          <span className="text-xs text-muted">You check the result before it replaces this CV.</span>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            className="hidden"
+            onChange={pickFile}
+          />
+        </div>
+      )}
       {error && <p className="text-sm text-coral">{error}</p>}
       {current.kind === "base" && (
         <TailorPanel
@@ -282,7 +305,7 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
         />
       )}
       <SavedEditor
-        key={current.id}
+        key={`${current.id}:${generation}`}
         profileId={profile.id}
         doc={current}
         onSaved={current.kind === "base" ? refreshProfile : () => {}}

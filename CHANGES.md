@@ -919,3 +919,30 @@ Deferred (minor): Reject matches by text, so identical text in another entry can
 line was edited stays pending until accepted; empty bullets print a lone marker; Bangla text shows boxes in the PDF
 with no warning; downloads stay disabled after a failed autosave until the next edit.
 
+
+## Step 22: Replace the saved CV from a file (2026-12-16)
+
+### Why
+
+The owner's CV came out as one "From your file" block in every template. It was imported on 2026-12-08, before the
+rules import (step 20), and once a CV was saved the editor offered no way to import again: the import button only
+showed before the first save. Uploading in the profile form doesn't touch the CV either (it stores the PDF for
+matching), so the dump stayed.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `frontend/src/components/CVEditor.jsx` | "Replace from a PDF or Word file" on the saved CV: the import opens as a draft to check, and Save replaces the CV in place (tailored copies stay) |
+| `frontend/src/cvedit.js` | `saveBase`: create the first CV, otherwise update the existing one with its template (a second base CV is refused with 409) |
+
+### Tested
+
+- `npm test`: 42 passed; `npm run build` works.
+- Live API, with the owner's uploaded PDF: the import answers `reason: "rules"` with proper sections.
+- Locally in the browser: a saved CV replaced from the owner's portfolio PDF (local test database): one PUT to the
+  same document, 8 sections, and the modern PDF reads as a CV.
+
+### Learned
+
+- An import that only runs once can't recover from a bad first import; every import path needs a way back in.

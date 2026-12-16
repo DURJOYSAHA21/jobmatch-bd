@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addSkill, lineDiff, moveAt, newItem, newSection, removeAt, replaceAt, SECTION_TYPES } from "./cvedit.js";
+import { addSkill, lineDiff, moveAt, newItem, newSection, removeAt, replaceAt, saveBase, SECTION_TYPES } from "./cvedit.js";
 
 test("moveAt moves within bounds and returns a new list", () => {
   const list = ["a", "b", "c"];
@@ -62,4 +62,23 @@ test("lineDiff marks lines only in one CV", () => {
   assert.deepEqual(before.filter((l) => l.changed).map((l) => l.text), ["Wrote SQL"]);
   assert.deepEqual(after.filter((l) => l.changed).map((l) => l.text), ["Wrote SQL reports"]);
   assert.ok(after.some((l) => l.text === "Intern" && !l.changed));
+});
+
+test("saveBase creates the first CV", async () => {
+  const calls = [];
+  const out = await saveBase(null, { sections: [] }, {
+    create: async (body) => calls.push(["create", body]) && { id: 1 },
+    update: async () => assert.fail("no update"),
+  });
+  assert.deepEqual(calls, [["create", { title: "My CV", data: { sections: [] }, template: "classic" }]]);
+  assert.deepEqual(out, { id: 1 });
+});
+
+test("saveBase replaces an existing CV in place and keeps its template", async () => {
+  const calls = [];
+  await saveBase({ id: 7, template: "modern" }, { sections: [] }, {
+    create: async () => assert.fail("a second base CV is refused (409)"),
+    update: async (id, body) => calls.push(["update", id, body]),
+  });
+  assert.deepEqual(calls, [["update", 7, { data: { sections: [] }, template: "modern" }]]);
 });

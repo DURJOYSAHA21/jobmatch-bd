@@ -96,3 +96,12 @@ export function lineDiff(base, tailored) {
     after: b.map((text) => ({ text, changed: !inA.has(text) })),
   };
 }
+
+/**
+ * Save an imported or blank draft as the base CV: create it the first time, otherwise replace the existing one
+ * in place (a profile has one base CV; a second is refused), keeping the template the person picked.
+ */
+export async function saveBase(doc, data, { create, update }) {
+  if (!doc) return create({ title: "My CV", data, template: "classic" });
+  return update(doc.id, { data, template: doc.template });
+}
