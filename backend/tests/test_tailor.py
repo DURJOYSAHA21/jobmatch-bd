@@ -260,3 +260,75 @@ def test_a_summary_is_not_added_to_a_cv_with_30_sections(monkeypatch):
     monkeypatch.setattr(llm, "chat_json", lambda system, user: answer())
     out = tailor.tailor(CVData.model_validate(full), JOB)
     CVData.model_validate(out.data.model_dump())  # still at most 30 sections
+
+
+# --- the list of AI changes to review --------------------------------------------
+
+
+def test_kept_rewrites_and_the_summary_are_recorded(monkeypatch):
+    out = run(monkeypatch, answer(items=[{"ref": "s2.0", "bullets": ["Developed REST APIs in Django", "Wrote SQL reports"]}]))
+    by_kind = {c["kind"]: c for c in out.review}
+    bullet, summary = by_kind["bullet"], by_kind["summary"]
+    assert (bullet["original"], bullet["proposed"]) == ("Built REST APIs in Django", "Developed REST APIs in Django")
+    assert bullet["where"] == "Intern" and bullet["status"] == "pending" and len(bullet["id"]) == 8
+    assert (summary["original"], summary["proposed"]) == ("Junior backend developer who likes APIs.",
+                                                          "Backend developer who likes APIs.")
+    assert len(out.review) == 2
+
+
+def test_rejected_rewrites_and_unchanged_bullets_are_not_recorded(monkeypatch):
+    out = run(monkeypatch, answer(summary="", items=[{"ref": "s2.0", "bullets": ["Wrote SQL reports",
+                                                                                 "Led a team building REST APIs"]}]))
+    assert out.review == []
+
+
+def test_rules_tailoring_records_nothing():
+    from app import rank
+
+    assert rank.deterministic(CVData.model_validate(sample()), JOB).review == []
+
+
+def rewrite_answer(system, user):
+    return answer(items=[{"ref": "s2.0", "bullets": ["Developed REST APIs in Django", "Wrote SQL reports"]}])
+
+
+def tailored_doc(client, monkeypatch, p):
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "chat_json", rewrite_answer)
+    consent(client, p)
+    return client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p)).json()["document"]
+
+
+def test_the_tailored_document_lists_its_changes_with_diffs(seeded_client, monkeypatch):
+    p = with_base_cv(seeded_client)
+    doc = tailored_doc(seeded_client, monkeypatch, p)
+    bullet = next(c for c in doc["review"] if c["kind"] == "bullet")
+    assert bullet["diff"][0] == {"op": "delete", "text": "Built"} and bullet["status"] == "pending"
+    again = seeded_client.get(f"/cv/{p['id']}/documents/{doc['id']}", headers=auth(p)).json()
+    assert again["review"] == doc["review"]
+    base = seeded_client.get(f"/cv/{p['id']}/documents", headers=auth(p)).json()
+    base_doc = seeded_client.get(f"/cv/{p['id']}/documents/{base[0]['id']}", headers=auth(p)).json()
+    assert base_doc["review"] == []
+
+
+def test_a_decision_is_stored(seeded_client, monkeypatch):
+    p = with_base_cv(seeded_client)
+    doc = tailored_doc(seeded_client, monkeypatch, p)
+    change = doc["review"][0]
+    url = f"/cv/{p['id']}/documents/{doc['id']}/review/{change['id']}"
+    res = seeded_client.post(url, json={"decision": "rejected"}, headers=auth(p))
+    assert res.status_code == 200
+    assert next(c for c in res.json()["review"] if c["id"] == change["id"])["status"] == "rejected"
+    assert res.json()["data"] == doc["data"]  # the editor puts the original back, not the server
+
+
+def test_review_errors(seeded_client, monkeypatch):
+    p = with_base_cv(seeded_client)
+    doc = tailored_doc(seeded_client, monkeypatch, p)
+    base_url = f"/cv/{p['id']}/documents/{doc['id']}/review"
+    change_id = doc["review"][0]["id"]
+    assert seeded_client.post(f"{base_url}/nope0000", json={"decision": "accepted"}, headers=auth(p)).status_code == 404
+    assert seeded_client.post(f"{base_url}/{change_id}", json={"decision": "maybe"}, headers=auth(p)).status_code == 422
+    other = make_profile(seeded_client)
+    res = seeded_client.post(f"{base_url}/{change_id}", json={"decision": "accepted"}, headers=auth(other))
+    assert res.status_code == 403

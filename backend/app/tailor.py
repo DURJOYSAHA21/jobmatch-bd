@@ -12,6 +12,7 @@ guards, because a model asked to "fit the job" will sometimes invent:
 """
 import json
 import re
+import secrets
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ValidationError
@@ -60,6 +61,16 @@ class Tailored:
     data: CVData
     missing_keywords: list[str] = field(default_factory=list)
     changes: list[str] = field(default_factory=list)
+    # The AI's wording changes that passed the guards, for the person to accept or reject (CVDocument.review).
+    review: list[dict] = field(default_factory=list)
+
+
+MAX_REVIEW = 100
+
+
+def _change(kind: str, where: str, original: str, proposed: str) -> dict:
+    return {"id": secrets.token_hex(4), "kind": kind, "where": where[:300], "original": original,
+            "proposed": proposed, "status": "pending"}
 
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -112,6 +123,7 @@ def tailor(base: CVData, job_text: str) -> Tailored:
     base_numbers = _numbers(base_text)
     missing: list[str] = []
     notes: list[str] = []
+    review: list[dict] = []
 
     def new_skills(text: str) -> set[str]:
         return extract_skills(text) - base_skills
@@ -127,13 +139,17 @@ def tailor(base: CVData, job_text: str) -> Tailored:
             notes.append("Kept your summary: each sentence of a new one must restate a sentence of your CV.")
         else:
             section = next((s for s in data.sections if s.type == "summary"), None)
+            original = section.items[0].text if section and section.items else ""
             if section is None:
                 if len(data.sections) < 30:  # CVData's limit
                     data.sections.insert(0, new_section("summary", [Item(text=summary)]))
+                    review.append(_change("summary", "Summary", "", summary))
             elif section.items:
                 section.items[0].text = summary
             else:
                 section.items.append(Item(text=summary))
+            if section is not None and summary != original:
+                review.append(_change("summary", section.heading or "Summary", original, summary))
 
     # Bullets: each proposed bullet is matched to the original it rewrites and checked on its own;
     # a failing one keeps its original wording. Originals the model left out are kept at the end.
@@ -161,6 +177,8 @@ def tailor(base: CVData, job_text: str) -> Tailored:
                 result.append(source)
             else:
                 result.append(candidate)
+                if candidate != source:
+                    review.append(_change("bullet", item.title or item.org or "one item", source, candidate))
         item.bullets = result + unused
 
     # Skills: reorder within each group; unknown ones become missing keywords.
@@ -191,4 +209,4 @@ def tailor(base: CVData, job_text: str) -> Tailored:
             seen.add(kw.lower())
             keywords.append(kw)
     changes = [c.strip()[:300] for c in ans.changes if c.strip()][:6] + notes
-    return Tailored(data=data, missing_keywords=keywords[:20], changes=changes)
+    return Tailored(data=data, missing_keywords=keywords[:20], changes=changes, review=review[:MAX_REVIEW])

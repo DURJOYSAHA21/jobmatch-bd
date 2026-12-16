@@ -3,6 +3,7 @@ Structured CVs (design doc §7.2). Every route is owner-only through
 require_profile_owner, and a document is looked up together with its
 profile id, so another user's document id gives 404.
 """
+import json
 import logging
 import re
 from datetime import datetime
@@ -13,7 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError, model_validator
 from sqlalchemy.orm import Session
 
-from app import cvimport, cvparse, jobtext, llm, models, rank, tailor
+from app import cvimport, cvparse, jobtext, llm, models, rank, tailor, textdiff
 from app.config import AI_GLOBAL_DAILY_CAP, AI_IMPORTS_PER_DAY, AI_TAILORS_PER_DAY, MAX_CV_MB
 from app.cvdoc import CVData, blank_cv, from_raw_text, sync_profile
 from app.nlp.matcher import compute_match
@@ -51,9 +52,26 @@ class DocumentSummary(BaseModel):
     updated_at: datetime
 
 
+class ReviewChange(BaseModel):
+    """One AI wording change of a tailored CV, with a word diff for the editor."""
+
+    id: str
+    kind: Literal["bullet", "summary"]
+    where: str
+    original: str
+    proposed: str
+    status: Literal["pending", "accepted", "rejected"]
+    diff: list[dict]
+
+
 class DocumentOut(DocumentSummary):
     data: CVData
     created_at: datetime
+    review: list[ReviewChange] = []
+
+
+class ReviewDecision(BaseModel):
+    decision: Literal["accepted", "rejected"]
 
 
 MAX_CV_CHARS = 200_000  # a real CV is a few thousand; each field has its own limit too
@@ -74,6 +92,8 @@ def _out(doc: models.CVDocument) -> DocumentOut:
     return DocumentOut(
         id=doc.id, title=doc.title, kind=doc.kind, template=doc.template, job_id=doc.job_id,
         updated_at=doc.updated_at, created_at=doc.created_at, data=CVData.model_validate_json(doc.data),
+        review=[ReviewChange(**c, diff=textdiff.diff_words(c["original"], c["proposed"]))
+                for c in json.loads(doc.review or "[]")],
     )
 
 
@@ -179,6 +199,30 @@ def download_docx(doc_id: int, profile: models.Profile = Depends(require_profile
     doc = _document(db, profile, doc_id)
     data = CVData.model_validate_json(doc.data)
     return _file(doc, _rendered(docx_render.render_docx, data), DOCX_TYPE, "docx")
+
+
+@router.post("/{profile_id}/documents/{doc_id}/review/{change_id}", response_model=DocumentOut)
+def decide_change(
+    doc_id: int,
+    change_id: str,
+    payload: ReviewDecision,
+    profile: models.Profile = Depends(require_profile_owner),
+    db: Session = Depends(get_db),
+):
+    """
+    Record the person's decision on one AI change. The CV itself is not touched here: the editor puts a
+    rejected change's original back and saves it with the rest of the CV, so unsaved edits are never lost.
+    """
+    doc = _document(db, profile, doc_id)
+    review = json.loads(doc.review or "[]")
+    change = next((c for c in review if c["id"] == change_id), None)
+    if change is None:
+        raise HTTPException(status_code=404, detail="No such change.")
+    change["status"] = payload.decision
+    doc.review = json.dumps(review)
+    db.commit()
+    db.refresh(doc)
+    return _out(doc)
 
 
 @router.delete("/{profile_id}/documents/{doc_id}")
@@ -356,6 +400,7 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
     doc = models.CVDocument(
         profile_id=profile.id, kind="tailored", title=title[:200], template=base_doc.template,
         data=_dump(result.data), job_id=job.id if job else None, job_snapshot=text,
+        review=json.dumps(result.review) if result.review else None,
     )
     db.add(doc)
     db.commit()

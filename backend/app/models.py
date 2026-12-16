@@ -254,6 +254,8 @@ class CVDocument(Base):
     job_id: Mapped[int | None] = mapped_column(ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
     # The job text a tailored CV was made for, kept even if the job goes away.
     job_snapshot: Mapped[str] = mapped_column(Text, default="")
+    # A tailored CV's AI changes (tailor.Tailored.review) as JSON, each with the person's decision; null otherwise.
+    review: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
