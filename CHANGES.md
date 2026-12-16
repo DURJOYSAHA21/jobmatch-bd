@@ -863,3 +863,38 @@ word lists are adapted from roybipro/resume-tailor (MIT); design in
 
 - Test with a real file before calling an import done: the fake CVs passed while the real one had two-column skills
   and a degree-first education layout.
+
+## Step 21: CV templates (PDF and Word) and reviewing the AI's changes (2026-12-16)
+
+### Why
+
+The owner: the tailored CV "looks like a single page with contents", not a CV, because the only output was the
+browser's print of the preview. roybipro/resume-tailor (MIT) renders fixed templates with Typst and lets the person
+accept or reject each AI change; both are ported. Design: `docs/superpowers/specs/2026-12-16-cv-templates-and-review-design.md`.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/render/pdf.py`, `templates/cv.typ`, `fonts/` | **New.** Typst PDF in-process from a JSON data file (CV text never becomes markup); classic, modern (bundled Inter, OFL), compact; at most 2 renders at once; over 30,000 characters refused |
+| `backend/app/render/docx.py` | **New.** Plain Word file: headings, bullet paragraphs, no tables |
+| `backend/app/textdiff.py` | **New.** Word diff, ported from resume-tailor |
+| `backend/app/tailor.py` | Records each kept AI rewrite and summary (`Tailored.review`) |
+| `backend/app/models.py`, `alembic/versions/0009_cv_review.py` | `CVDocument.review` (JSON text, nullable) |
+| `backend/app/routers/cv.py` | `GET …/documents/{id}/pdf` and `/docx`; `POST …/documents/{id}/review/{change_id}`; `review` with diffs in every document; `compact` template |
+| `frontend/src/components/ReviewPanel.jsx`, `src/cvreview.js` | **New.** Review list with Accept / Reject / Accept all; reject restores the original in the edited CV |
+| `frontend/src/components/CVEditor.jsx`, `src/api.js`, `src/index.css` | Download PDF / Word buttons, compact template |
+| `backend/requirements*.txt` | `typst==0.15.2` |
+| THIRD_PARTY_NOTICES, README, AGENTS, CONTEXT | The above |
+
+### Tested
+
+- `python -m pytest`: 438 passed. `npm test`: 36 passed. `npm run build` works.
+- The owner's real CV (local file, not committed) rendered in all three templates and checked by eye: compact fits
+  one page, classic and modern two.
+- In the browser against a local API: review panel, Reject restores the original, Accept all, PDF download.
+- Not checked: the `typst` wheel installing on Render (the manylinux x86_64 wheel exists), a real Groq tailoring.
+
+### Learned
+
+- The editor autosaves the whole CV, so a server-side "undo" would race with it: the undo belongs where the edits are.

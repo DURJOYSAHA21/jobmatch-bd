@@ -21,7 +21,9 @@ Oracle Cloud Always Free VM. See [DEPLOY.md](DEPLOY.md).
 
 - **CV editor:** import a PDF or Word CV (rules sort a CV with headings; AI, if you agree, only for unusual layouts)
   or start blank; edit with a
-  live preview, two templates, and print or save as PDF
+  live preview, three templates, and download a real PDF (Typst) or a plain Word file
+- **Review the AI's changes:** a tailored CV lists each rewritten bullet and the summary as a word diff to accept or
+  reject; reject puts your wording back
 - **Tailor my CV for a job:** pick a job, paste one, or give a link; get a tailored copy with the match score
   before and after, what changed, and the job's skills you don't list ("add only if true"). Without AI the CV is
   reordered for the job (BM25); with AI each rewritten bullet is checked in code: no new skill, number,

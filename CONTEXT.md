@@ -74,6 +74,7 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 - `CVDocument`: profile_id, title, kind (`base` | `tailored`), template, data (JSON, `app/cvdoc.py`), job_id, job_snapshot
 - `AIUsage`: profile_id, kind (`import` | `tailor`): the daily AI quotas; `Profile.ai_consent_at`
 - A tailored `CVDocument` keeps its job's text in `job_snapshot`; deleting the job sets `job_id` to NULL
+- `CVDocument.review`: a tailored CV's AI changes (original, proposed, accepted/rejected/pending) as JSON
 - `CVFile`: profile_id (one CV per profile), filename, size_bytes, content
   (the PDF bytes), text (extracted), uploaded_at
 - `Shortlist`: profile_id, job_id, status (`saved` | `shortlisted` | `not_interested`), created_at
@@ -94,6 +95,8 @@ All on one Oracle Cloud Always Free Arm VM (Docker Compose); nightly pg_dump to 
 | The base CV is copied into the profile's fields on save | Matching, alerts and insights use the CV unchanged | Sections other than summary, experience, projects, education and skills don't reach matching |
 | CV import by rules first (`cvparse.py`), AI only when the rules find fewer than 2 sections | Most CVs follow headings, dates and bullets; no AI call, consent or quota for them (the first live import failed on AI) | Unusual layouts still need AI or splitting by hand |
 | AI only with a key, the user's consent and quota | The product works with AI off; no CV leaves without agreement | — |
+| CV files rendered on the server: Typst PDF from one shared layout (classic, modern, compact) and a plain Word file | The browser's print looked like a web page, not a CV; a PDF with selectable text and a plain .docx both pass ATS parsers | 34 MB `typst` package; Latin fonts only (Bangla text shows missing glyphs); A4 only |
+| A tailored CV keeps the AI's changes for the person to accept or reject; Reject is applied in the editor | People trust a rewrite they can undo line by line; doing it in the editor means the autosave can't overwrite it | Only AI rewrites show up: tailoring without AI only reorders |
 | Tailoring without AI reorders the person's own text (`rank.py`, BM25 + skill bonus) | Tailoring always gives a CV, even when the AI is off or fails | No rewording without AI |
 | Tailoring with AI: the model proposes wording only; code copies facts and checks each bullet (`rewrite_rules.py`: closed synonyms, scope words, negations, numbers) | A tailored CV must never claim what the person didn't write | Rewrites are conservative; a true new number or word is rejected and the user adds it by hand |
 | Job links read only through official job-board APIs or sites whose robots.txt allows us | Follow every site's terms; LinkedIn, Indeed, BDjobs and others are blocked outright | Users paste the text for many sites |

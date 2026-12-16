@@ -47,6 +47,8 @@ backend/app/
   tailor.py          tailor a CV to a job: LLM proposal + guards against invented skills/numbers
   rank.py            tailoring without AI: BM25 + skill bonus reorder bullets, projects, skills
   rewrite_rules.py   per-bullet rewrite checks: closed synonyms, scope words, negations, numbers
+  textdiff.py        word diff of an AI change, for the review list
+  render/            CV as PDF (pdf.py: Typst, templates/cv.typ, bundled Inter font) or Word (docx.py)
   jobtext.py         job text from a URL: Greenhouse/Lever/Ashby APIs, blocklist, robots.txt, SSRF checks
   llm.py             OpenAI-compatible client (Groq); off without LLM_API_KEY
   google_auth.py     verify a Google ID token (google-auth)
