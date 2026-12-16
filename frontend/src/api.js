@@ -23,6 +23,15 @@ async function send(path, options = {}) {
   return res;
 }
 
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function request(path, options = {}) {
   return (await send(path, options)).json();
 }
@@ -104,6 +113,14 @@ export const api = {
   },
   giveAIConsent: (profileId) => request(`/cv/${profileId}/ai-consent`, { method: "POST" }),
   // body: exactly one of { job_id }, { text }, { url }.
+  // PDF or Word file of a saved CV (format "pdf" | "docx"), downloaded as a blob (it needs the token).
+  downloadCVFile: async (profileId, docId, format, filename) =>
+    saveBlob(await (await send(`/cv/${profileId}/documents/${docId}/${format}`)).blob(), filename),
+  reviewChange: (profileId, docId, changeId, decision) =>
+    request(`/cv/${profileId}/documents/${docId}/review/${changeId}`, {
+      method: "POST",
+      body: JSON.stringify({ decision }),
+    }),
   tailorCV: (profileId, body) =>
     request(`/cv/${profileId}/tailor`, { method: "POST", body: JSON.stringify(body) }),
 
@@ -112,15 +129,7 @@ export const api = {
 
   // The saved CV needs the profile token, so a plain <a href> can't fetch it:
   // download it as a blob and hand it to the browser.
-  downloadCV: async (id, filename = "cv.pdf") => {
-    const blob = await (await send(`/profile/${id}/cv`)).blob();
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  },
+  downloadCV: async (id, filename = "cv.pdf") => saveBlob(await (await send(`/profile/${id}/cv`)).blob(), filename),
 
   deleteCV: (id) => request(`/profile/${id}/cv`, { method: "DELETE" }),
 

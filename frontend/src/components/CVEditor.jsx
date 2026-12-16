@@ -12,7 +12,9 @@ import {
   SECTION_TYPES,
   SPECIAL_LABELS,
 } from "../cvedit";
+import { rejectChange } from "../cvreview";
 import CVPreview from "./CVPreview";
+import ReviewPanel from "./ReviewPanel";
 import TailorPanel, { TailorResult } from "./TailorPanel";
 
 const input =
@@ -301,6 +303,8 @@ function SavedEditor({ profileId, doc, onSaved, top = null }) {
   const [data, setData] = useState(doc.data);
   const [template, setTemplate] = useState(doc.template);
   const [status, setStatus] = useState("Saved");
+  const [review, setReview] = useState(doc.review || []);
+  const [note, setNote] = useState("");
   const first = useRef(true);
 
   useEffect(() => {
@@ -323,6 +327,39 @@ function SavedEditor({ profileId, doc, onSaved, top = null }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, template, profileId, doc.id]);
 
+  const download = async (format) => {
+    setNote("");
+    try {
+      await api.downloadCVFile(profileId, doc.id, format, `${doc.title || "cv"}.${format}`);
+    } catch (err) {
+      setNote(`Couldn't make the file: ${err.message}`);
+    }
+  };
+
+  // Reject is applied to the CV here, so it goes through the same autosave as every other edit.
+  const decide = async (change, decision) => {
+    setNote("");
+    if (decision === "rejected") {
+      const undone = rejectChange(data, change);
+      if (!undone) {
+        setNote("You edited that line after tailoring, so it wasn't changed back.");
+        return;
+      }
+      setData(undone);
+    }
+    try {
+      setReview((await api.reviewChange(profileId, doc.id, change.id, decision)).review);
+    } catch (err) {
+      setNote(`Couldn't save your choice: ${err.message}`);
+    }
+  };
+
+  const acceptAll = async () => {
+    for (const change of review.filter((c) => c.status === "pending")) {
+      await decide(change, "accepted"); // one at a time: each answer is the whole list
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
@@ -338,15 +375,31 @@ function SavedEditor({ profileId, doc, onSaved, top = null }) {
           >
             <option value="classic">Classic (serif)</option>
             <option value="modern">Modern (sans)</option>
+            <option value="compact">Compact (one page)</option>
           </select>
           <span className="text-xs text-muted" role="status" aria-live="polite">
             {status}
           </span>
         </div>
-        <button type="button" className={primary} onClick={() => window.print()}>
-          Print / Save as PDF
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {/* Downloads use the saved CV, so wait for the autosave. */}
+          <button type="button" className={primary} disabled={status !== "Saved"} onClick={() => download("pdf")}>
+            Download PDF
+          </button>
+          <button type="button" className={smallBtn} disabled={status !== "Saved"} onClick={() => download("docx")}>
+            Download Word
+          </button>
+          <button type="button" className={smallBtn} onClick={() => window.print()}>
+            Print
+          </button>
+        </div>
       </div>
+      {note && (
+        <p className="text-sm text-coral print:hidden" role="alert">
+          {note}
+        </p>
+      )}
+      <ReviewPanel review={review} onDecide={decide} onAcceptAll={acceptAll} />
       {top && top(data, setData)}
       <EditorLayout data={data} template={template} onChange={setData} />
     </div>

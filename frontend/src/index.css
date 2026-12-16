@@ -223,6 +223,10 @@
 }
 .cv-classic { font-family: Georgia, "Times New Roman", serif; }
 .cv-modern { font-family: "Inter", "Segoe UI", Arial, sans-serif; }
+/* Compact: the PDF template of the same name (backend/app/render/pdf.py), smaller and tighter. */
+.cv-compact { font-family: Georgia, "Times New Roman", serif; font-size: 9.5pt; line-height: 1.25; padding: 1.5rem 1.75rem; }
+.cv-compact .cv-section { margin-top: 0.6rem; }
+.cv-compact .cv-entry { margin-bottom: 0.3rem; }
 .cv-sheet h1 { font-size: 20pt; font-weight: 700; margin: 0; }
 .cv-headline { font-size: 11.5pt; margin-top: 0.15rem; }
 .cv-contact { font-size: 9.5pt; color: #333; margin-top: 0.35rem; }
