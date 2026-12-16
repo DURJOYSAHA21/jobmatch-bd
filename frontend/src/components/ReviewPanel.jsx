@@ -2,7 +2,8 @@
 // Accept / Reject. Shown until every change has a decision.
 
 const btn =
-  "text-xs px-2 py-1 rounded-card border border-line text-muted hover:text-ink hover:border-ink";
+  "text-xs px-2 py-1 rounded-card border border-line text-muted hover:text-ink hover:border-ink " +
+  "disabled:opacity-40 disabled:hover:border-line";
 
 function Diff({ ops }) {
   return (
@@ -28,7 +29,7 @@ function Diff({ ops }) {
   );
 }
 
-export default function ReviewPanel({ review, onDecide, onAcceptAll }) {
+export default function ReviewPanel({ review, busy, onDecide, onAcceptAll }) {
   const pending = review.filter((c) => c.status === "pending");
   if (pending.length === 0) return null;
   return (
@@ -40,7 +41,7 @@ export default function ReviewPanel({ review, onDecide, onAcceptAll }) {
         <h3 className="text-sm font-semibold text-ink">
           Review the AI's changes ({pending.length} left)
         </h3>
-        <button type="button" className={btn} onClick={onAcceptAll}>
+        <button type="button" className={btn} disabled={busy} onClick={onAcceptAll}>
           Accept all
         </button>
       </div>
@@ -51,10 +52,10 @@ export default function ReviewPanel({ review, onDecide, onAcceptAll }) {
             <span className="text-xs text-muted">{change.kind === "summary" ? "Summary" : change.where}</span>
             <Diff ops={change.diff} />
             <div className="flex gap-2">
-              <button type="button" className={btn} onClick={() => onDecide(change, "accepted")}>
+              <button type="button" className={btn} disabled={busy} onClick={() => onDecide(change, "accepted")}>
                 Accept
               </button>
-              <button type="button" className={btn} onClick={() => onDecide(change, "rejected")}>
+              <button type="button" className={btn} disabled={busy} onClick={() => onDecide(change, "rejected")}>
                 Reject
               </button>
             </div>

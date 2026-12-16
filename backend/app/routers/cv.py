@@ -213,7 +213,11 @@ def decide_change(
     Record the person's decision on one AI change. The CV itself is not touched here: the editor puts a
     rejected change's original back and saves it with the rest of the CV, so unsaved edits are never lost.
     """
-    doc = _document(db, profile, doc_id)
+    # Row lock (Postgres): two quick decisions read-modify-write the same JSON, and the last one must not
+    # drop the first. SQLite ignores it; the editor also sends one decision at a time.
+    doc = (db.query(models.CVDocument).filter_by(id=doc_id, profile_id=profile.id).with_for_update().first())
+    if doc is None:
+        raise HTTPException(status_code=404, detail="CV not found")
     review = json.loads(doc.review or "[]")
     change = next((c for c in review if c["id"] == change_id), None)
     if change is None:

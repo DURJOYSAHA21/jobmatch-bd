@@ -12,16 +12,19 @@ from docx import Document
 from docx.shared import Cm, Pt
 
 from app.cvdoc import CVData
-from app.render.pdf import MAX_TEXT_CHARS, RenderError, render_payload, text_chars
+from app.render.pdf import checked_payload, render_slot
 
 FONT = "Calibri"
 
 
 def render_docx(data: CVData) -> bytes:
-    """The CV as .docx bytes. Raises RenderError when it is too long."""
-    payload = render_payload(data)
-    if text_chars(payload) > MAX_TEXT_CHARS:
-        raise RenderError(f"This CV is too long to turn into a file (over {MAX_TEXT_CHARS:,} characters).")
+    """The CV as .docx bytes. Raises RenderError when it is too long, RenderBusy when every slot is taken."""
+    payload = checked_payload(data)
+    with render_slot():
+        return _build(payload)
+
+
+def _build(payload: dict) -> bytes:
     doc = Document()
     for section in doc.sections:
         section.left_margin = section.right_margin = Cm(1.8)

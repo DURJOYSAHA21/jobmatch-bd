@@ -5,7 +5,7 @@ import pdfplumber
 import pytest
 
 from app.cvdoc import CVData
-from app.render import pdf
+from app.render import docx, pdf
 from test_cvdoc import sample
 
 
@@ -98,3 +98,42 @@ def test_docx_too_long_is_refused():
     data["sections"][0]["items"] = [{"text": "x" * 5000}] * 7
     with pytest.raises(pdf.RenderError):
         render_docx(CVData.model_validate(data))
+
+
+def docx_text(data: bytes) -> str:
+    return "\n".join(text for _, text in docx_paragraphs(data))
+
+
+def test_control_characters_do_not_break_the_files():
+    # A soft line break pasted from Word arrives as \v; python-docx refused it with a 500.
+    data = sample()
+    data["sections"][1]["items"][0]["bullets"] = ["Led a team\vof 4\x00 people\x1b"]
+    cv = CVData.model_validate(data)
+    assert "Led a team of 4 people" in docx_text(docx.render_docx(cv))
+    assert "Led a team of 4 people" in pdf_text(pdf.render_pdf(cv, "classic"))
+
+
+def many_bullets() -> CVData:
+    """Under the character limit, but 50 items x 10 bullets: minutes of python-docx on a small server."""
+    data = sample()
+    data["sections"][1]["items"] = [{"title": f"Job {i}", "bullets": ["x"] * 10} for i in range(50)]
+    return CVData.model_validate(data)
+
+
+def test_too_many_bullets_is_refused():
+    with pytest.raises(pdf.RenderError, match="too long"):
+        pdf.render_pdf(many_bullets(), "classic")
+    with pytest.raises(pdf.RenderError, match="too long"):
+        docx.render_docx(many_bullets())
+
+
+def test_word_files_share_the_render_slots(monkeypatch):
+    monkeypatch.setattr(pdf, "SLOT_WAIT", 0.01)
+    taken = [pdf._SLOTS.acquire(timeout=1) for _ in range(2)]
+    try:
+        with pytest.raises(pdf.RenderBusy):
+            docx.render_docx(CVData.model_validate(sample()))
+    finally:
+        for ok in taken:
+            if ok:
+                pdf._SLOTS.release()

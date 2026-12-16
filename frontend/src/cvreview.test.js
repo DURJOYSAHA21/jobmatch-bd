@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { rejectChange } from "./cvreview.js";
+import { decideChange, rejectChange } from "./cvreview.js";
 
 const cv = () => ({
   header: { name: "Asha" },
@@ -37,4 +37,50 @@ test("rejectChange does not change its input", () => {
   rejectChange(data, bullet);
   rejectChange(data, summary);
   assert.deepEqual(data, cv());
+});
+
+test("decideChange saves the restored text before it records a rejection", async () => {
+  const calls = [];
+  const out = await decideChange(cv(), bullet, "rejected", {
+    save: async (data) => calls.push(["save", data.sections[1].items[0].bullets[0]]),
+    record: async (decision) => {
+      calls.push(["record", decision]);
+      return [{ ...bullet, status: decision }];
+    },
+  });
+  assert.deepEqual(calls, [["save", "Built REST APIs"], ["record", "rejected"]]);
+  assert.equal(out.data.sections[1].items[0].bullets[0], "Built REST APIs");
+  assert.equal(out.review[0].status, "rejected");
+});
+
+test("decideChange records nothing when the save fails", async () => {
+  let recorded = false;
+  const save = async () => {
+    throw new Error("offline");
+  };
+  const record = async () => {
+    recorded = true;
+  };
+  await assert.rejects(decideChange(cv(), bullet, "rejected", { save, record }), /offline/);
+  assert.equal(recorded, false);
+});
+
+test("decideChange records nothing when the line was edited since", async () => {
+  const data = cv();
+  data.sections[1].items[0].bullets[0] = "Edited";
+  data.sections[2].items[0].bullets[0] = "Edited too";
+  const out = await decideChange(data, bullet, "rejected", {
+    save: async () => assert.fail("no save"),
+    record: async () => assert.fail("no record"),
+  });
+  assert.equal(out.edited, true);
+});
+
+test("decideChange accepts without saving", async () => {
+  const out = await decideChange(cv(), bullet, "accepted", {
+    save: async () => assert.fail("no save"),
+    record: async (decision) => [{ ...bullet, status: decision }],
+  });
+  assert.equal(out.data, null);
+  assert.equal(out.review[0].status, "accepted");
 });

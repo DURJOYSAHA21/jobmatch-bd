@@ -31,3 +31,19 @@ function replaceItem(data, s, i, item) {
   );
   return { ...data, sections };
 }
+
+/**
+ * One Accept or Reject. A rejection is saved (`save(data)`) before it is recorded (`record(decision)`, which
+ * returns the review list), so the server never says "rejected" while the CV still has the AI's wording.
+ * Returns { data: the CV to show, or null if unchanged; review: the new list; edited: true when the line
+ * was changed after tailoring, in which case nothing is saved or recorded }. Save and record errors are thrown.
+ */
+export async function decideChange(data, change, decision, { save, record }) {
+  let undone = null;
+  if (decision === "rejected") {
+    undone = rejectChange(data, change);
+    if (!undone) return { data: null, review: null, edited: true };
+    await save(undone);
+  }
+  return { data: undone, review: await record(decision), edited: false };
+}

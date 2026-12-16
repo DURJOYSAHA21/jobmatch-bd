@@ -898,3 +898,24 @@ accept or reject each AI change; both are ported. Design: `docs/superpowers/spec
 ### Learned
 
 - The editor autosaves the whole CV, so a server-side "undo" would race with it: the undo belongs where the edits are.
+
+### Review fixes (after the push)
+
+A fresh review of the branch found four problems, each fixed with a test that failed first:
+
+- **Word download 500 on pasted text:** a soft line break from Word arrives as `\v`, which python-docx refuses.
+  `render/pdf.py` `checked_payload` turns `\v`/`\f` into spaces and drops other control characters for both files.
+- **Render cost bounded by structure too:** 50 jobs x 10 one-letter bullets is under the character limit but took
+  minutes in python-docx. Both files now refuse over 150 entries or 300 bullets, and Word renders share the two
+  render slots with PDF.
+- **Two quick decisions:** the review buttons are disabled while one is in flight, and the server locks the row.
+- **Reject recorded before the restored text was saved:** `cvreview.decideChange` saves the restored CV first and
+  records "rejected" only after the save succeeds.
+
+Tests: `python -m pytest` 441 passed, `npm test` 40 passed, build works; both Rejects clicked back to back in the
+browser: both stored as rejected and both originals saved.
+
+Deferred (minor): Reject matches by text, so identical text in another entry can be the one restored; a change whose
+line was edited stays pending until accepted; empty bullets print a lone marker; Bangla text shows boxes in the PDF
+with no warning; downloads stay disabled after a failed autosave until the next edit.
+

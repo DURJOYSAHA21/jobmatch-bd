@@ -12,7 +12,7 @@ import {
   SECTION_TYPES,
   SPECIAL_LABELS,
 } from "../cvedit";
-import { rejectChange } from "../cvreview";
+import { decideChange } from "../cvreview";
 import CVPreview from "./CVPreview";
 import ReviewPanel from "./ReviewPanel";
 import TailorPanel, { TailorResult } from "./TailorPanel";
@@ -305,6 +305,7 @@ function SavedEditor({ profileId, doc, onSaved, top = null }) {
   const [status, setStatus] = useState("Saved");
   const [review, setReview] = useState(doc.review || []);
   const [note, setNote] = useState("");
+  const [deciding, setDeciding] = useState(false); // one decision at a time: each answer is the whole list
   const first = useRef(true);
 
   useEffect(() => {
@@ -336,29 +337,41 @@ function SavedEditor({ profileId, doc, onSaved, top = null }) {
     }
   };
 
-  // Reject is applied to the CV here, so it goes through the same autosave as every other edit.
-  const decide = async (change, decision) => {
-    setNote("");
-    if (decision === "rejected") {
-      const undone = rejectChange(data, change);
-      if (!undone) {
-        setNote("You edited that line after tailoring, so it wasn't changed back.");
-        return;
-      }
-      setData(undone);
+  // Reject puts the original back in the CV here, saves it, and only then records the decision.
+  const decideOne = async (change, decision) => {
+    const out = await decideChange(data, change, decision, {
+      save: (undone) => api.updateCV(profileId, doc.id, { data: undone, template }),
+      record: async (d) => (await api.reviewChange(profileId, doc.id, change.id, d)).review,
+    });
+    if (out.edited) {
+      setNote("You edited that line after tailoring, so it wasn't changed back.");
+      return false;
     }
+    if (out.data) setData(out.data);
+    setReview(out.review);
+    return true;
+  };
+
+  const run = async (work) => {
+    if (deciding) return;
+    setNote("");
+    setDeciding(true);
     try {
-      setReview((await api.reviewChange(profileId, doc.id, change.id, decision)).review);
+      await work();
     } catch (err) {
       setNote(`Couldn't save your choice: ${err.message}`);
+    } finally {
+      setDeciding(false);
     }
   };
 
-  const acceptAll = async () => {
-    for (const change of review.filter((c) => c.status === "pending")) {
-      await decide(change, "accepted"); // one at a time: each answer is the whole list
-    }
-  };
+  const decide = (change, decision) => run(() => decideOne(change, decision));
+  const acceptAll = () =>
+    run(async () => {
+      for (const change of review.filter((c) => c.status === "pending")) {
+        await decideOne(change, "accepted");
+      }
+    });
 
   return (
     <div className="flex flex-col gap-4">
@@ -399,7 +412,7 @@ function SavedEditor({ profileId, doc, onSaved, top = null }) {
           {note}
         </p>
       )}
-      <ReviewPanel review={review} onDecide={decide} onAcceptAll={acceptAll} />
+      <ReviewPanel review={review} busy={deciding} onDecide={decide} onAcceptAll={acceptAll} />
       {top && top(data, setData)}
       <EditorLayout data={data} template={template} onChange={setData} />
     </div>
