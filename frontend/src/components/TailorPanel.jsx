@@ -153,7 +153,18 @@ export function TailorResult({ result, base, data, onAdd }) {
   return (
     <div className="bg-surface border border-line rounded-card p-4 flex flex-col gap-3 print:hidden">
       <p className="text-sm text-ink">
-        Match score: {Math.round(result.score_before)} → <strong>{Math.round(result.score_after)}</strong>.{" "}
+        {Math.round(result.score_after) === Math.round(result.score_before) ? (
+          // A reorder or a reworded line doesn't change which skills the CV states, so the score can't move:
+          // say so, instead of a bare "74 → 74" that looks like nothing happened.
+          <>
+            Match score stays <strong>{Math.round(result.score_after)}</strong>: the order and wording changed, not
+            the skills your CV states. Adding a true skill from the list below would raise it.{" "}
+          </>
+        ) : (
+          <>
+            Match score: {Math.round(result.score_before)} → <strong>{Math.round(result.score_after)}</strong>.{" "}
+          </>
+        )}
         {result.ai_used
           ? "Check every line before you send it: AI can make mistakes."
           : NO_AI_NOTES[result.reason] ?? NO_AI_NOTES.no_ai}

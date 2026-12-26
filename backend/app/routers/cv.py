@@ -280,7 +280,7 @@ def import_cv(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    parsed = cvparse.parse_cv(text)
+    parsed = cvparse.parse_cv(text, links=cvimport.pdf_links(data))
     if cvparse.found_sections(parsed) >= 2:
         return ImportOut(data=parsed, ai_used=False, reason="rules")
     if not llm.available():

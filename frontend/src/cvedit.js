@@ -10,7 +10,8 @@ export const SECTION_TYPES = {
   skills: { label: "Skills", fields: ["title", "text"] },
   certifications: { label: "Certifications", fields: ["title", "org", "end"] },
   languages: { label: "Languages", fields: ["title", "text"] },
-  custom: { label: "Other", fields: ["title", "text", "bullets"] },
+  // An imported hackathon or award has a subtitle and a date too; ItemForm also shows any other filled field.
+  custom: { label: "Other", fields: ["title", "org", "end", "text", "bullets"] },
 };
 
 // Field labels, per section type where the generic one would confuse.
@@ -27,8 +28,10 @@ export const FIELD_LABELS = {
 export const SPECIAL_LABELS = {
   skills: { title: "Group (optional)", text: "Skills, comma separated" },
   languages: { title: "Language", text: "Level" },
-  education: { title: "Degree", org: "School / university" },
-  projects: { org: "Link or tech" },
+  education: { title: "Degree", org: "School / university", text: "Extra line (optional)" },
+  experience: { text: "Extra line (optional)" },
+  projects: { org: "Link or tech", text: "Links or extra line, e.g. Live Demo: myapp.vercel.app" },
+  custom: { org: "Subtitle (optional)", end: "Date" },
   certifications: { org: "Issuer", end: "Date" },
 };
 

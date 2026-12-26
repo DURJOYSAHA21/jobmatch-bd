@@ -95,7 +95,8 @@ def _numbers(text: str) -> list[str]:
 
 
 def _skill_words(candidate: str, source: str) -> set[str]:
-    """Every word of every name of a skill both texts mention: any alias may stand for it."""
+    """Every word of every name of a skill both texts mention: any alias may stand for it.
+    `source` may include context (the item's tech line), so a tool the entry already lists can be named."""
     words: set[str] = set()
     for skill in extract_skills(candidate) & extract_skills(source):
         for name in [skill, *SKILLS_TAXONOMY.get(skill, [])]:
@@ -103,14 +104,23 @@ def _skill_words(candidate: str, source: str) -> set[str]:
     return words
 
 
-def rewrite_problems(candidate: str, source: str) -> list[str]:
+def rewrite_problems(
+    candidate: str, source: str, context: str = "", allowed_words: frozenset[str] = frozenset()
+) -> list[str]:
     """What `candidate` claims that `source` doesn't, in plain words, most serious first; empty when it's a
-    faithful rewrite."""
+    faithful rewrite.
+
+    `context` is the rest of the same CV entry (its title, tech line, other bullets) or, for a summary, the
+    whole CV: a skill named there may appear in the rewrite ("Built the API with FastAPI" for a project whose
+    tech line lists FastAPI). Only skills: every other word, number, scope word and negation must still come
+    from `source` itself. Without this, a rewrite that names the project's own stack was always refused.
+    `allowed_words` are other plain words the caller vouches for (a summary may say "backend" when the CV
+    has a "Backend" skills group)."""
     problems: list[str] = []
     words: list[str] = []
     source_forms = {f for w in _words(source) for f in _forms(w)}
     synonyms = {w for group in SYNONYM_GROUPS if group & source_forms for w in group}
-    skill_words = _skill_words(candidate, source)
+    skill_words = _skill_words(candidate, f"{source}\n{context}")
 
     for word in dict.fromkeys(_words(candidate)):
         forms = _forms(word)
@@ -120,7 +130,7 @@ def rewrite_problems(candidate: str, source: str) -> list[str]:
             problems.append(f"adds “{word}”")
         elif word in NUMBER_WORDS and not (word == "percent" and "%" in source):
             problems.append(f"adds the number “{word}”")
-        elif not (word in FUNCTION_WORDS or forms & synonyms or word in skill_words):
+        elif not (word in FUNCTION_WORDS or forms & synonyms or word in skill_words or forms & allowed_words):
             words.append(f"uses “{word}”, which the original doesn't")
 
     problems += _scope_context_problems(_words(candidate), _words(source))
@@ -163,11 +173,18 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for line in text.splitlines() for s in _SENTENCE_RE.split(line) if s.strip()]
 
 
-def summary_problems(summary: str, sources: list[str]) -> list[str]:
+def summary_problems(summary: str, sources: list[str], allowed_words: frozenset[str] = frozenset()) -> list[str]:
     """Each sentence of a new summary must be a faithful rewrite of ONE sentence of the CV."""
     cv_sentences = [s for text in sources for s in sentences(text)]
+    everything = "\n".join(sources)  # a summary sums up the whole CV: any skill it lists may be named
     return [
         f"“{sentence[:80]}” doesn't restate one sentence of your CV"
         for sentence in sentences(summary)
-        if not any(not rewrite_problems(sentence, source) for source in cv_sentences)
+        if not any(not rewrite_problems(sentence, source, everything, allowed_words) for source in cv_sentences)
     ]
+
+
+def group_words(labels: list[str]) -> frozenset[str]:
+    """The words of the CV's own skill group labels ("Backend", "Testing and DevOps"), minus function words:
+    the CV claims those areas, so a summary may name them."""
+    return frozenset(w for label in labels for w in _words(label) if w not in FUNCTION_WORDS and len(w) > 2)

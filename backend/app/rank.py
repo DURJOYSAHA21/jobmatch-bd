@@ -89,7 +89,10 @@ def deterministic(base: CVData, job_text: str) -> Tailored:
         if section.type not in ("experience", "projects"):
             continue
         for item in section.items:
-            ordered = _by_score(item.bullets, relevance(item.bullets, job_text))
+            # The first bullet usually says what the job or project was ("Developed a course marketplace…");
+            # moved down, the entry reads backwards. It stays first and the rest are reordered.
+            lead, rest = item.bullets[:1], item.bullets[1:]
+            ordered = lead + _by_score(rest, relevance(rest, job_text))
             moved_bullets |= ordered != item.bullets
             item.bullets = ordered
         if section.type == "projects":
@@ -98,7 +101,7 @@ def deterministic(base: CVData, job_text: str) -> Tailored:
                 changes.append("Put the projects most relevant to this job first.")
             section.items = ordered
     if moved_bullets:
-        changes.insert(0, "Put the bullets most relevant to this job first in each entry.")
+        changes.insert(0, "Moved the bullets most relevant to this job up in each entry (each entry's first bullet stays first).")
 
     moved_skills = False
     for section in data.sections:
