@@ -1129,3 +1129,18 @@ Jobs already stored twice stay until they close; new copies are no longer added.
 
 After the deploy, the Render log line "AI tailoring failed (…)" names the failure if one remains. The tidy runs
 with the next job fetch or daily maintenance.
+
+## Step 27: AI rewrites that change nothing, and change notes that weren't true (2026-12-26)
+
+Checked live after step 26: AI tailoring now answers. Two things were off in its result:
+
+- **Three "changes" to review only swapped "-" for a look-alike hyphen** (U+2011), so the review list showed
+  rewrites that read the same.
+- **The change notes were the model's own words**, such as "Rephrased bullets to use job terms" when no rewrite
+  passed the checks, and "missing keywords such as Node.js" for a skill the CV states.
+
+| File | Change |
+|---|---|
+| `backend/app/tailor.py` | Look-alike hyphens, curly quotes and no-break spaces in the answer are made plain before comparing, so a swap of them is no rewrite. The change notes now say what was applied: a new summary, N reworded bullets, bullets moved up, skills reordered, plus the notes on what was kept |
+
+`python -m pytest`: 492 passed.
