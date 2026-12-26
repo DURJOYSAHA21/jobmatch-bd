@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { deadlineInfo } from "../deadline";
+import { shortLocation } from "../jobmeta";
 import { CompanyAvatar, ScorePill } from "./JobBits";
 
 // One line per job for fast scanning. Tapping the row opens `children`
@@ -8,7 +9,7 @@ import { CompanyAvatar, ScorePill } from "./JobBits";
 export default function JobRow({ job, score, children }) {
   const [open, setOpen] = useState(false);
   const deadline = deadlineInfo(job.deadline);
-  const meta = [job.company, job.location].filter(Boolean).join(" · ");
+  const meta = [job.company, shortLocation(job.location)].filter(Boolean).join(" · ");
 
   return (
     <div className="border-b border-line last:border-b-0">

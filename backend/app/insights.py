@@ -34,7 +34,11 @@ def market_insights(db: Session) -> dict:
 
 
 def _city(location: str | None) -> str:
-    first = (location or "").split(",")[0].strip()
+    text = (location or "").strip()
+    # "Remote (Albania, Algeria, …)" is one place, not "Remote (Albania".
+    if text.lower().startswith("remote"):
+        return "Remote (Worldwide)" if "worldwide" in text.lower() else "Remote"
+    first = text.split(",")[0].strip()
     return first if first and first.lower() != "bangladesh" else "Anywhere in Bangladesh"
 
 

@@ -17,7 +17,7 @@ import asyncio
 import numpy as np
 from sqlalchemy.orm import Session, load_only
 
-from app import models
+from app import jobclean, models
 from app.deadlines import is_expired, open_jobs_filter, posted_too_long_ago, utcnow
 from app.accounts import cleanup as account_cleanup
 from app.fetchers.feeds import fetch_board_jobs, fetch_himalayas_jobs, fetch_remoteok_jobs
@@ -110,10 +110,10 @@ async def fetch_and_store(
             continue
 
         db_job = models.Job(
-            title=job["title"],
-            company=job["company"],
+            title=jobclean.clean_title(job["title"])[:200],
+            company=jobclean.clean_text(job["company"])[:200],
             description=job.get("description", "")[:5000],
-            location=job.get("location", "Bangladesh"),
+            location=jobclean.clean_text(job.get("location", "Bangladesh")),
             source_url=job.get("source_url", ""),
             apply_url=job.get("apply_url", ""),
             source_attribution_url=job.get("source_attribution_url", ""),
@@ -219,4 +219,5 @@ def _send_reminders(db: Session) -> dict:
 
 
 def _dedup_key(title: str, company: str) -> str:
-    return f"{title.strip().lower()}|{company.strip().lower()}"
+    # "Sefbee Tech Limited" and "SefBee Tech" with the same title are one job (app/jobclean.py).
+    return f"{jobclean.title_key(title)}|{jobclean.company_key(company)}"

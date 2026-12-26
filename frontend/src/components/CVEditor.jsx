@@ -4,6 +4,7 @@ import { api } from "../api";
 import {
   addSkill,
   FIELD_LABELS,
+  isRawCV,
   moveAt,
   newItem,
   newSection,
@@ -119,6 +120,22 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
       }
       const note = IMPORT_NOTES[result.reason] ?? IMPORT_NOTES.no_ai;
       setDraft({ data: result.data, note: doc ? `${note} Saving replaces your current CV.` : note });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const splitSaved = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.splitCV(profile.id);
+      setDraft({
+        data: result.data,
+        note: "We sorted your CV's text into sections. Check each part, then save: saving replaces your current CV.",
+      });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -292,6 +309,20 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
             className="hidden"
             onChange={pickFile}
           />
+        </div>
+      )}
+      {current.kind === "base" && isRawCV(current.data) && (
+        <div
+          className="flex flex-wrap items-center gap-3 bg-surface border border-amber rounded-card p-3 print:hidden"
+          role="status"
+        >
+          <p className="text-sm text-ink max-w-2xl">
+            Your saved CV is still one block of text from an older import. Split it into sections to edit each part
+            on its own.
+          </p>
+          <button type="button" className={primary} disabled={busy} onClick={splitSaved}>
+            Split into sections
+          </button>
         </div>
       )}
       {error && <p className="text-sm text-coral">{error}</p>}
