@@ -21,8 +21,34 @@ def clean_text(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split())
 
 
+# Bdjobs posts reach the feeds as "Title - For Acme Ltd - Job ID: 1566823" (or "- (For Acme Ltd.)-Job ID:…",
+# "- Acme Ltd- Job ID:…"), under the company "Bdjobs.com".
+_JOB_ID_RE = re.compile(
+    r"\s*[-–]\s*\(?\s*(?:For\s+)?(?P<company>[^()]+?)\s*\.?\s*\)?\s*[-–]\s*Job\s*ID\s*:?\s*\d+\s*$",
+    re.IGNORECASE,
+)
+# A category in another script in front of the title: "অন্যান্য (হোয়াইট কলার): Web Developer".
+_CATEGORY_RE = re.compile(r"^(?P<cat>[^A-Za-z:]{2,80}):\s*(?=[A-Za-z])")
+_BOARDS = ("bdjobs",)
+
+
 def clean_title(title: str) -> str:
-    return _LABEL_RE.sub("", clean_text(title)).strip() or clean_text(title)
+    text = _LABEL_RE.sub("", clean_text(title)).strip() or clean_text(title)
+    text = _JOB_ID_RE.sub("", text).strip() or text
+    match = _CATEGORY_RE.match(text)
+    if match and any(not ch.isascii() for ch in match["cat"]):
+        text = text[match.end():].strip()
+    return text
+
+
+def clean_company(title: str, company: str) -> str:
+    """The employer, when a job board is listed as the company and the title names the employer."""
+    company = clean_text(company)
+    if any(board in company.lower() for board in _BOARDS):
+        match = _JOB_ID_RE.search(_LABEL_RE.sub("", clean_text(title)))
+        if match:
+            return match["company"].strip(" .-")
+    return company
 
 
 def company_key(company: str) -> str:

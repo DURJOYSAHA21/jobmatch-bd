@@ -45,3 +45,52 @@ def test_a_long_remote_country_list_is_one_place_in_insights():
     assert insights._city("Remote (Albania, Algeria, Angola, Argentina)") == "Remote"
     assert insights._city("Remote (Worldwide)") == "Remote (Worldwide)"
     assert insights._city("Sylhet, Bangladesh") == "Sylhet"
+
+
+def test_job_board_titles_name_the_employer():
+    cases = {
+        "Full Stack Software Engineer (SaaS) - For Renessa Info Systems Limited - Job ID : 1566823":
+            ("Full Stack Software Engineer (SaaS)", "Renessa Info Systems Limited"),
+        "Senior Manager - Card Management System (IT) - (For Prime Bank PLC.)-Job ID: 1569573":
+            ("Senior Manager - Card Management System (IT)", "Prime Bank PLC"),
+        "Application Security Engineer (Senior Manager / Manager)- Nagad Limited- Job ID:1567743":
+            ("Application Security Engineer (Senior Manager / Manager)", "Nagad Limited"),
+    }
+    for raw, (title, company) in cases.items():
+        assert jobclean.clean_title(raw) == title
+        assert jobclean.clean_company(raw, "Bdjobs.com") == company
+    # A real employer is never replaced, and a title without a job id is left alone.
+    assert jobclean.clean_company(next(iter(cases)), "Acme") == "Acme"
+    assert jobclean.clean_title("Associate Software Engineer: (Implementation & Support)") == \
+        "Associate Software Engineer: (Implementation & Support)"
+
+
+def test_a_category_in_another_script_is_dropped_from_the_title():
+    assert jobclean.clean_title("অন্যান্য (হোয়াইট কলার): Web Developer") == "Web Developer"
+    assert jobclean.clean_title("Hiring: AI Tech Lead") == "Hiring: AI Tech Lead"
+
+
+def test_tidy_cleans_stored_jobs_and_hides_second_copies(client, db):
+    from datetime import timedelta
+
+    from app.deadlines import utcnow
+
+    now = utcnow()
+    own = models.Job(title="Full Stack Software Engineer (SaaS)", company="Renessa Info Systems Limited",
+                     description="Python", location="Dhaka", source="jsearch",
+                     source_url="https://renessa.example/jobs/1", last_seen_at=now - timedelta(days=1))
+    board = models.Job(title="Full Stack Software Engineer (SaaS) - For Renessa Info Systems Limited - Job ID : 1",
+                       company="Bdjobs.com", description="Python", location="Dhaka", source="jsearch",
+                       source_url="https://bdjobs.com/jobs/1", last_seen_at=now)
+    other = models.Job(title="Cloud &amp; DevOps Architect", company="SefBee Tech", description="AWS",
+                       location="Dhaka", source="jsearch", last_seen_at=now)
+    db.add_all([own, board, other])
+    db.commit()
+    result = manager.tidy_jobs(db)
+    assert result == {"cleaned": 2, "duplicates_hidden": 1}
+    db.refresh(own), db.refresh(board), db.refresh(other)
+    assert own.duplicate_of is None and board.duplicate_of == own.id  # the employer's own posting stays
+    assert board.company == "Renessa Info Systems Limited" and other.title == "Cloud & DevOps Architect"
+    titles = [j["title"] for j in client.get("/jobs?limit=100").json()]
+    assert titles.count("Full Stack Software Engineer (SaaS)") == 1
+    assert manager.tidy_jobs(db) == {"cleaned": 0, "duplicates_hidden": 0}  # nothing left to do

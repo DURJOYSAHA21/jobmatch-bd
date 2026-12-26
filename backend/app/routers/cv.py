@@ -247,6 +247,8 @@ class ImportOut(BaseModel):
     ai_used: bool
     # Why AI wasn't used: no_ai | no_consent | quota | ai_failed ("" when it was).
     reason: str
+    # With ai_failed, which failure (llm.Unavailable.kind): key | too_big | busy | timeout | bad_answer | provider.
+    ai_error: str = ""
 
 
 def _ai_calls_today(db: Session, kind: str, profile_id: int | None = None) -> int:
@@ -283,6 +285,7 @@ def import_cv(
     parsed = cvparse.parse_cv(text, links=cvimport.pdf_links(data))
     if cvparse.found_sections(parsed) >= 2:
         return ImportOut(data=parsed, ai_used=False, reason="rules")
+    ai_error = ""
     if not llm.available():
         reason = "no_ai"
     elif profile.ai_consent_at is None:
@@ -296,13 +299,13 @@ def import_cv(
         try:
             structured = cvimport.structure(text)
         except llm.Unavailable as exc:
-            logger.warning("AI import failed: %s", exc)
-            reason = "ai_failed"
+            logger.warning("AI import failed (%s): %s", exc.kind, exc)
+            reason, ai_error = "ai_failed", exc.kind
         else:
             db.add(models.AIUsage(profile_id=profile.id, kind="import"))
             db.commit()
             return ImportOut(data=structured, ai_used=True, reason="")
-    return ImportOut(data=from_raw_text(text), ai_used=False, reason=reason)
+    return ImportOut(data=from_raw_text(text), ai_used=False, reason=reason, ai_error=ai_error)
 
 
 @router.post("/{profile_id}/split", response_model=ImportOut)
@@ -345,6 +348,7 @@ class TailorOut(BaseModel):
     document: DocumentOut | None  # the saved tailored CV (by AI, or by rank.py without it)
     ai_used: bool
     reason: str  # as ImportOut.reason
+    ai_error: str = ""  # as ImportOut.ai_error
     missing_keywords: list[str]  # shown as "add only if true", never added by us
     changes: list[str]
     score_before: float
@@ -398,7 +402,7 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
     before = compute_match(_scored_as(profile, base), job_like)
 
     result = None
-    reason = ""
+    reason = ai_error = ""
     if not llm.available():
         reason = "no_ai"
     elif profile.ai_consent_at is None:
@@ -412,8 +416,8 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
         try:
             result = tailor.tailor(base, text)
         except llm.Unavailable as exc:
-            logger.warning("AI tailoring failed: %s", exc)
-            reason = "ai_failed"
+            logger.warning("AI tailoring failed (%s): %s", exc.kind, exc)
+            reason, ai_error = "ai_failed", exc.kind
         else:
             db.add(models.AIUsage(profile_id=profile.id, kind="tailor"))
     if result is None:
@@ -429,5 +433,5 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
     db.commit()
     after = compute_match(_scored_as(profile, result.data), job_like)
     missing = list(dict.fromkeys([*result.missing_keywords, *after.missing_skills]))
-    return TailorOut(document=_out(doc), ai_used=not reason, reason=reason, missing_keywords=missing,
+    return TailorOut(document=_out(doc), ai_used=not reason, reason=reason, ai_error=ai_error, missing_keywords=missing,
                      changes=result.changes, score_before=before.overall_score, score_after=after.overall_score)

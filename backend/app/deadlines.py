@@ -42,6 +42,7 @@ def open_jobs_filter(today: date | None = None, now: datetime | None = None):
         # Leftovers of the removed scrapers only live on in users' trackers; "old" rows came from the
         # pre-Alembic database with no source or posting date (migration 0008), until a fetch sees them again.
         models.Job.source.notin_(("legacy", "old")),
+        models.Job.duplicate_of.is_(None),  # another row is the same job (fetchers/manager.tidy_jobs)
     ]
     if JOB_MAX_POSTED_DAYS > 0:
         posted_cutoff = today - timedelta(days=JOB_MAX_POSTED_DAYS)

@@ -1093,3 +1093,39 @@ Insights and the profile panel.
 ### Note
 
 Jobs already stored twice stay until they close; new copies are no longer added.
+
+## Step 26: The AI step, job board titles and jobs listed twice (2026-12-26)
+
+### What was wrong
+
+- **AI tailoring failed on every live run**, and the app only said "The AI couldn't answer just now". Groq's free
+  plan gives gpt-oss-20b 8,000 tokens a minute, prompt and answer budget together (its rate-limits page,
+  2026-12-26). A tailoring prompt could hold 20,000 characters of job text plus the CV, with no answer budget
+  set; an import prompt could hold 30,000 characters. The server logs weren't checked, so this is the likely
+  cause, not a confirmed one: the new log line names the real one.
+- **Bdjobs titles** read "Title - For Acme Ltd - Job ID: 1566823" under the company "Bdjobs.com", and one title
+  started with a category in Bangla.
+- **Jobs stored twice** before step 25 stayed visible.
+- **Link words with no address** (LinkedIn, GitHub, Portfolio) came back from an old CV's text with nothing to say so.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/llm.py` | `max_completion_tokens` (`LLM_MAX_OUTPUT_TOKENS`, 3000) and, for gpt-oss, `reasoning_effort: low`; one retry for a busy provider (429) or an answer that isn't JSON; `Unavailable.kind`: key, too_big, busy, timeout, bad_answer, provider. The provider's error code and message are logged, never its `failed_generation` (the person's CV) |
+| `backend/app/tailor.py`, `cvimport.py` | Job text sent to the AI capped at 6,000 characters, CV text for the AI import at 12,000; null fields in an answer count as empty |
+| `backend/app/routers/cv.py` | Import and tailor answers carry `ai_error`; the log line names the kind |
+| `frontend/src/aierrors.js`, `TailorPanel.jsx`, `CVEditor.jsx` | The note says why: "The AI is busy right now: try again in a minute", "This job post was too long for the AI", a refused key… A tailoring without AI no longer says the wording changed |
+| `backend/app/jobclean.py` | "- For Acme Ltd - Job ID: 1" comes off the title and Acme becomes the company when a job board was named; a Bangla category in front of an English title is dropped |
+| `alembic/versions/0010_job_duplicate_of.py`, `models.py`, `deadlines.py` | `jobs.duplicate_of`: a second copy is hidden from lists and matches but kept for trackers |
+| `backend/app/fetchers/manager.py` | `tidy_jobs()` in the daily maintenance: stored open jobs get clean titles and employers, and second copies are hidden (the employer's own posting is kept over a job board's) |
+| `frontend/src/cvlinks.js`, `CVEditor.jsx` | A draft whose links are words only says so, and how to add the addresses |
+
+### Tested
+
+- `python -m pytest`: 491 passed; `npm test`: 47 passed; `npm run build` works.
+
+### Note
+
+After the deploy, the Render log line "AI tailoring failed (…)" names the failure if one remains. The tidy runs
+with the next job fetch or daily maintenance.

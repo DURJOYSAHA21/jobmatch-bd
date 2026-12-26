@@ -9,3 +9,8 @@ export function linkTarget(text) {
   if (URL_RE.test(value)) return /^https?:\/\//i.test(value) ? value : `https://${value}`;
   return null;
 }
+
+/** Header links that are only a word ("LinkedIn") with no address behind it. */
+export function linksWithoutAddress(header) {
+  return (header?.links || []).filter((l) => l.trim() && !linkTarget(l));
+}

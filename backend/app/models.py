@@ -36,6 +36,9 @@ class Job(Base):
     # description is re-encoded. Deferred: only matching needs it.
     embedding: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
     embedding_key: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # Set when another open row is the same job (same title and employer from another source): this
+    # copy is hidden from lists and matches (deadlines.open_jobs_filter) but kept for users' trackers.
+    duplicate_of: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
 
     # Read from the text on demand (cached), see app/job_facts.py.
     @property
