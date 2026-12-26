@@ -37,7 +37,10 @@ def test_rewrites_summary_bullets_and_skill_order(monkeypatch):
     skills = section(out.data, "skills").items
     assert skills[0].text == "SQL, Python"  # reordered within the group
     assert skills[1].text == "Docker, Git"  # never dropped
-    assert "Put the API work first." in out.changes
+    # The changes listed are what was applied, never the model's own claims.
+    assert out.changes == ["Wrote a summary for this job from your own sentences.",
+                           "Moved the bullets most relevant to this job up.",
+                           "Put the skills most relevant to this job first in each group."]
 
 
 def test_employers_titles_dates_and_degrees_never_change(monkeypatch):
@@ -417,3 +420,14 @@ def test_a_failed_ai_step_tells_the_app_why(seeded_client, monkeypatch):
     body = seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p)).json()
     assert body["reason"] == "ai_failed" and body["ai_error"] == "busy"
     assert body["document"]["kind"] == "tailored"  # the rules still made one
+
+
+def test_typographic_lookalikes_are_no_rewrite(monkeypatch):
+    base = CVData.model_validate(sample())
+    original = section(base, "experience").items[0].bullets
+    lookalike = [b.replace(" ", "\u00a0").replace("-", "\u2011") for b in original]
+    out = run(monkeypatch, answer(summary="", items=[{"ref": "s2.0", "bullets": lookalike}],
+                                  changes=["Rephrased every bullet to use the job's terms."]))
+    assert section(out.data, "experience").items[0].bullets == original
+    assert not [r for r in out.review if r["kind"] == "bullet"]
+    assert not any("Rephrased" in c or "Reworded" in c for c in out.changes)
