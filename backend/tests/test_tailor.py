@@ -384,3 +384,36 @@ def test_split_returns_a_draft_and_saves_nothing(seeded_client):
     # A CV already in sections has nothing to split.
     p = with_base_cv(seeded_client)
     assert seeded_client.post(f"/cv/{p['id']}/split", headers=auth(p)).status_code == 409
+
+
+def test_null_fields_in_the_answer_count_as_empty(monkeypatch):
+    out = run(monkeypatch, answer(summary=None, missing_keywords=None,
+                                  items=[{"ref": "s2.0", "bullets": None}, None, {"bullets": ["x"]}]))
+    assert section(out.data, "experience").items[0].bullets  # kept as they were
+
+
+def test_the_job_text_sent_to_the_ai_fits_the_provider_limit(monkeypatch):
+    seen = {}
+
+    def fake(system, user):
+        seen["user"] = user
+        return answer()
+
+    monkeypatch.setattr(llm, "chat_json", fake)
+    tailor.tailor(CVData.model_validate(sample()), "Python. " * 5000)
+    job_part = seen["user"].split("<job>")[1]
+    assert len(job_part) <= tailor.MAX_JOB_CHARS + 20
+
+
+def test_a_failed_ai_step_tells_the_app_why(seeded_client, monkeypatch):
+    p = with_base_cv(seeded_client)
+    consent(seeded_client, p)
+    monkeypatch.setattr(llm, "available", lambda: True)
+
+    def busy(system, user):
+        raise llm.Unavailable("HTTP 429", "busy")
+
+    monkeypatch.setattr(llm, "chat_json", busy)
+    body = seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p)).json()
+    assert body["reason"] == "ai_failed" and body["ai_error"] == "busy"
+    assert body["document"]["kind"] == "tailored"  # the rules still made one

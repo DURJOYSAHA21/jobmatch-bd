@@ -104,6 +104,9 @@ LLM_API_KEY = os.getenv("LLM_API_KEY", "")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1").rstrip("/")
 # gpt-oss-20b: on Groq's self-serve plans with JSON output (Groq's models page, 2026-12-06).
 LLM_MODEL = os.getenv("LLM_MODEL", "openai/gpt-oss-20b")
+# Groq's free plan allows gpt-oss-20b 8,000 tokens a minute (its rate-limits page, 2026-12-26), counting
+# the prompt and the answer budget. A request over that fails every time, so prompts and answers are capped.
+LLM_MAX_OUTPUT_TOKENS = int(os.getenv("LLM_MAX_OUTPUT_TOKENS", "3000"))
 AI_IMPORTS_PER_DAY = int(os.getenv("AI_IMPORTS_PER_DAY", "2"))
 AI_TAILORS_PER_DAY = int(os.getenv("AI_TAILORS_PER_DAY", "3"))
 # All users together, per day and per feature: keep it below the provider's free limit.

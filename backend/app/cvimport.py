@@ -39,6 +39,9 @@ def extract_text(filename: str, data: bytes) -> str:
 
 
 MAX_LINKS = 40
+# What the AI import reads: a CV is a few thousand characters, and the prompt must stay under the
+# provider's tokens-a-minute limit (app/config.py).
+MAX_AI_TEXT = 12_000
 
 
 def pdf_links(data: bytes) -> list[tuple[str, str]]:
@@ -116,15 +119,15 @@ Rules:
 
 def structure(text: str) -> CVData:
     """Ask the LLM to structure the text. Raises llm.Unavailable on any failure."""
-    data = _clean(llm.chat_json(SYSTEM_PROMPT, f"<cv>\n{text[:30_000]}\n</cv>"))
+    data = _clean(llm.chat_json(SYSTEM_PROMPT, f"<cv>\n{text[:MAX_AI_TEXT]}\n</cv>"))
     if not data["header"]["name"] and not any(s["items"] for s in data["sections"]):
-        raise llm.Unavailable("answer has no CV content")
+        raise llm.Unavailable("answer has no CV content", "bad_answer")
     try:
         return CVData.model_validate(data)
     except ValidationError as exc:
         # Field names only: the values are the person's CV and must not reach the logs.
         where = sorted({".".join(map(str, e["loc"])) for e in exc.errors()})[:5]
-        raise llm.Unavailable(f"answer doesn't fit the CV schema at {where}") from exc
+        raise llm.Unavailable(f"answer doesn't fit the CV schema at {where}", "bad_answer") from exc
 
 
 # Small models slip (null for "", a number for a date, a list for comma text, an

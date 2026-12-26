@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { aiFailedReason } from "../aierrors";
 import { api } from "../api";
 import {
   addSkill,
@@ -14,6 +15,7 @@ import {
   SECTION_TYPES,
   SPECIAL_LABELS,
 } from "../cvedit";
+import { linksWithoutAddress } from "../cvlinks";
 import { decideChange } from "../cvreview";
 import CVPreview from "./CVPreview";
 import ReviewPanel from "./ReviewPanel";
@@ -118,7 +120,10 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
         setAskConsent(file);
         return;
       }
-      const note = IMPORT_NOTES[result.reason] ?? IMPORT_NOTES.no_ai;
+      const note =
+        result.reason === "ai_failed"
+          ? `${aiFailedReason(result.ai_error)} The text of your file is in one section. Split it up, then save.`
+          : (IMPORT_NOTES[result.reason] ?? IMPORT_NOTES.no_ai);
       setDraft({ data: result.data, note: doc ? `${note} Saving replaces your current CV.` : note });
     } catch (err) {
       setError(err.message);
@@ -253,7 +258,15 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
     return (
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-ink max-w-2xl">{draft.note}</p>
+          <div className="max-w-2xl flex flex-col gap-1">
+            <p className="text-sm text-ink">{draft.note}</p>
+            {linksWithoutAddress(draft.data.header).length > 0 && (
+              <p className="text-xs text-muted">
+                No web address came with {linksWithoutAddress(draft.data.header).join(", ")}: type each one under
+                Links, or replace from your PDF, which keeps them.
+              </p>
+            )}
+          </div>
           <div className="flex gap-3">
             <button type="button" className={smallBtn} onClick={() => setDraft(null)}>
               Cancel

@@ -225,7 +225,7 @@ def test_ai_failure_is_logged_without_the_cv(seeded_client, monkeypatch, caplog)
     consent(seeded_client, p)
     with caplog.at_level("WARNING"):
         upload(seeded_client, p, docx_bytes(["Asha Rahman"]))
-    assert "AI import failed: HTTP 401" in caplog.text
+    assert "AI import failed (provider): HTTP 401" in caplog.text
     assert "Asha Rahman" not in caplog.text
 
 

@@ -72,7 +72,9 @@ async def fetch_and_store(
     existing: dict[str, models.Job] = {}
     columns = (models.Job.title, models.Job.company, models.Job.source, models.Job.deadline, models.Job.last_seen_at)
     # Legacy rows (app/compliance.py) are hidden; a fresh licensed copy of the same job must be inserted.
-    for db_job in db.query(models.Job).options(load_only(*columns)).filter(models.Job.source != "legacy"):
+    for db_job in db.query(models.Job).options(load_only(*columns)).filter(
+        models.Job.source != "legacy", models.Job.duplicate_of.is_(None)
+    ):
         existing[_dedup_key(db_job.title, db_job.company)] = db_job
 
     # ── Insert new jobs ──
@@ -111,7 +113,7 @@ async def fetch_and_store(
 
         db_job = models.Job(
             title=jobclean.clean_title(job["title"])[:200],
-            company=jobclean.clean_text(job["company"])[:200],
+            company=jobclean.clean_company(job["title"], job["company"])[:200],
             description=job.get("description", "")[:5000],
             location=jobclean.clean_text(job.get("location", "Bangladesh")),
             source_url=job.get("source_url", ""),
@@ -149,6 +151,7 @@ async def fetch_and_store(
         "sources": results,
         "notifications": notifications,
         "reminders": reminders,
+        "tidied": tidy_jobs(db),
         "embedded": await _save_job_embeddings(db),
     }
 
@@ -156,6 +159,7 @@ async def fetch_and_store(
 async def daily_maintenance(db: Session) -> dict:
     """Reminders, account clean-up, and embeddings for jobs that lack one. Runs daily, fetch or not."""
     return {
+        "tidied": tidy_jobs(db),
         "reminders": _send_reminders(db),
         "accounts": account_cleanup(db),
         "embedded": await _save_job_embeddings(db),
@@ -218,6 +222,40 @@ def _send_reminders(db: Session) -> dict:
         return {"reminder_emails": 0}
 
 
+def tidy_jobs(db: Session) -> dict:
+    """
+    Open jobs stored before app/jobclean.py get clean titles and employers, and a job listed twice
+    (two sources, two spellings of the company) keeps one visible row. The copy is marked, not deleted,
+    so trackers that point at it keep working. The row kept is the employer's own over a job board's,
+    then the one seen most recently.
+    """
+    jobs = db.query(models.Job).options(load_only(
+        models.Job.title, models.Job.company, models.Job.location, models.Job.source, models.Job.source_url,
+        models.Job.last_seen_at, models.Job.created_at, models.Job.duplicate_of,
+    )).filter(open_jobs_filter()).all()
+    cleaned = 0
+    groups: dict[str, list[models.Job]] = {}
+    for job in jobs:
+        title = jobclean.clean_title(job.title)[:200]
+        company = jobclean.clean_company(job.title, job.company)[:200]
+        location = jobclean.clean_text(job.location)[:200]
+        if (title, company, location) != (job.title, job.company, job.location):
+            job.title, job.company, job.location = title, company, location
+            cleaned += 1
+        groups.setdefault(_dedup_key(title, company), []).append(job)
+    hidden = 0
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda j: ("bdjobs" in (j.source_url or "").lower(),
+                                  -(j.last_seen_at or j.created_at or utcnow()).timestamp(), j.id))
+        for copy in group[1:]:
+            copy.duplicate_of = group[0].id
+            hidden += 1
+    db.commit()
+    return {"cleaned": cleaned, "duplicates_hidden": hidden}
+
+
 def _dedup_key(title: str, company: str) -> str:
     # "Sefbee Tech Limited" and "SefBee Tech" with the same title are one job (app/jobclean.py).
-    return f"{jobclean.title_key(title)}|{jobclean.company_key(company)}"
+    return f"{jobclean.title_key(title)}|{jobclean.company_key(jobclean.clean_company(title, company))}"

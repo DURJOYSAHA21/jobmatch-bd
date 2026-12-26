@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { noAINote } from "../aierrors";
 import { api } from "../api";
 import { lineDiff } from "../cvedit";
 
@@ -11,13 +12,6 @@ const smallBtn =
 const primary =
   "bg-amber text-base font-semibold text-sm px-4 py-2 rounded-card hover:bg-amber-dim transition-colors disabled:opacity-60";
 
-// Shown when the CV was tailored without AI: it is the person's own text, reordered for the job.
-const NO_AI_NOTES = {
-  no_ai: "AI rewriting is off on this site, so we reordered your CV for this job. The wording is all yours.",
-  no_consent: "Without AI, we reordered your CV for this job. The wording is all yours.",
-  quota: "You've used today's 3 AI rewrites, so we reordered your CV for this job. The wording is all yours.",
-  ai_failed: "The AI couldn't answer just now, so we reordered your CV for this job. The wording is all yours.",
-};
 
 /** Pick a job (one from our list, pasted text or a link) and tailor the base CV to it. */
 export default function TailorPanel({ profile, job, onClearJob, onTailored, onProfileChange }) {
@@ -157,8 +151,9 @@ export function TailorResult({ result, base, data, onAdd }) {
           // A reorder or a reworded line doesn't change which skills the CV states, so the score can't move:
           // say so, instead of a bare "74 → 74" that looks like nothing happened.
           <>
-            Match score stays <strong>{Math.round(result.score_after)}</strong>: the order and wording changed, not
-            the skills your CV states. Adding a true skill from the list below would raise it.{" "}
+            Match score stays <strong>{Math.round(result.score_after)}</strong>:{" "}
+            {result.ai_used ? "the order and wording changed" : "the order changed"}, not the skills your CV
+            states. Adding a true skill from the list below would raise it.{" "}
           </>
         ) : (
           <>
@@ -167,7 +162,7 @@ export function TailorResult({ result, base, data, onAdd }) {
         )}
         {result.ai_used
           ? "Check every line before you send it: AI can make mistakes."
-          : NO_AI_NOTES[result.reason] ?? NO_AI_NOTES.no_ai}
+          : noAINote(result.reason, result.ai_error)}
       </p>
       {result.changes.length > 0 && (
         <ul className="list-disc pl-5 text-sm text-muted">

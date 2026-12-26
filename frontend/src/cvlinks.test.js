@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { linkTarget } from "./cvlinks.js";
+import { linkTarget, linksWithoutAddress } from "./cvlinks.js";
 
 test("emails and bare addresses become links, other text doesn't", () => {
   assert.equal(linkTarget("asha@example.com"), "mailto:asha@example.com");
@@ -11,4 +11,12 @@ test("emails and bare addresses become links, other text doesn't", () => {
   assert.equal(linkTarget("+880 1700 000000"), null);
   assert.equal(linkTarget("javascript:alert(1)"), null);
   assert.equal(linkTarget("LinkedIn"), null);
+});
+
+test("link words with no address are spotted", () => {
+  assert.deepEqual(linksWithoutAddress({ links: ["LinkedIn", "github.com/asha", "Portfolio", ""] }), [
+    "LinkedIn",
+    "Portfolio",
+  ]);
+  assert.deepEqual(linksWithoutAddress({}), []);
 });
