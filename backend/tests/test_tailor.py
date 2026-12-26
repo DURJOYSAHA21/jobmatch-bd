@@ -161,6 +161,14 @@ def test_tailoring_saves_a_tailored_copy_for_the_job(seeded_client, ai, db):
     assert sorted(d["kind"] for d in docs) == ["base", "tailored"]
 
 
+def test_a_second_tailoring_for_the_same_job_gets_its_own_name(seeded_client, db):
+    p = with_base_cv(seeded_client)
+    job = db.query(models.Job).first()
+    titles = [seeded_client.post(f"/cv/{p['id']}/tailor", json={"job_id": job.id}, headers=auth(p)).json()["document"]["title"]
+              for _ in range(3)]
+    assert titles[1] == f"{titles[0]} (2)" and titles[2] == f"{titles[0]} (3)"
+
+
 def test_no_consent_means_no_ai(seeded_client, ai):
     p = with_base_cv(seeded_client)
     body = seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": JOB}, headers=auth(p)).json()
@@ -431,3 +439,8 @@ def test_typographic_lookalikes_are_no_rewrite(monkeypatch):
     assert section(out.data, "experience").items[0].bullets == original
     assert not [r for r in out.review if r["kind"] == "bullet"]
     assert not any("Rephrased" in c or "Reworded" in c for c in out.changes)
+
+
+def test_suggested_keywords_use_plain_hyphens(monkeypatch):
+    out = run(monkeypatch, answer(missing_keywords=["production\u2011ready software"]))
+    assert "production-ready software" in out.missing_keywords

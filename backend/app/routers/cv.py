@@ -251,6 +251,16 @@ class ImportOut(BaseModel):
     ai_error: str = ""
 
 
+def _unique_title(db: Session, profile_id: int, title: str) -> str:
+    """A second tailoring for the same job gets "(2)", so the CV list can tell the copies apart."""
+    taken = {t for (t,) in db.query(models.CVDocument.title).filter(models.CVDocument.profile_id == profile_id)}
+    n, unique = 1, title
+    while unique in taken:
+        n += 1
+        unique = f"{title} ({n})"
+    return unique
+
+
 def _ai_calls_today(db: Session, kind: str, profile_id: int | None = None) -> int:
     midnight = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     query = db.query(models.AIUsage).filter(models.AIUsage.kind == kind, models.AIUsage.created_at >= midnight)
@@ -424,6 +434,7 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
         result = rank.deterministic(base, text)
 
     title = f"CV for {job.title} at {job.company}" if job else "CV for a pasted job"
+    title = _unique_title(db, profile.id, title[:190])
     doc = models.CVDocument(
         profile_id=profile.id, kind="tailored", title=title[:200], template=base_doc.template,
         data=_dump(result.data), job_id=job.id if job else None, job_snapshot=text,

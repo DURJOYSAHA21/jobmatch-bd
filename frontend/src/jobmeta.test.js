@@ -63,4 +63,5 @@ test("a long remote country list is shown as a count", () => {
   assert.equal(shortLocation("Remote (Worldwide)"), "Remote (Worldwide)");
   assert.equal(shortLocation("Dhaka, Bangladesh"), "Dhaka, Bangladesh");
   assert.equal(shortLocation(""), "");
+  assert.equal(shortLocation("BD"), "Bangladesh");
 });

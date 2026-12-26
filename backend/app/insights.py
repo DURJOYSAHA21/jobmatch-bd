@@ -39,7 +39,8 @@ def _city(location: str | None) -> str:
     if text.lower().startswith("remote"):
         return "Remote (Worldwide)" if "worldwide" in text.lower() else "Remote"
     first = text.split(",")[0].strip()
-    return first if first and first.lower() != "bangladesh" else "Anywhere in Bangladesh"
+    # "BD" and "Bangladesh" name the country, not a city.
+    return first if first and first.lower() not in ("bangladesh", "bd") else "Anywhere in Bangladesh"
 
 
 def _experience_bucket(years: int | None) -> str:

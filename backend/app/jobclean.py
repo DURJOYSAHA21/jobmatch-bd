@@ -28,12 +28,18 @@ _JOB_ID_RE = re.compile(
     re.IGNORECASE,
 )
 # A category in another script in front of the title: "অন্যান্য (হোয়াইট কলার): Web Developer".
+# "… (For Tekvision (BD) Limited) - Job ID: 1563010": a bracket inside the company, which _JOB_ID_RE can't hold.
+_FOR_JOB_ID_RE = re.compile(
+    r"\s*(?:[-–]\s*)?\(\s*For\s+(?P<company>.+?)\s*\.?\s*\)\s*[-–]\s*Job\s*ID\s*:?\s*\d+\s*$",
+    re.IGNORECASE,
+)
 _CATEGORY_RE = re.compile(r"^(?P<cat>[^A-Za-z:]{2,80}):\s*(?=[A-Za-z])")
 _BOARDS = ("bdjobs",)
 
 
 def clean_title(title: str) -> str:
     text = _LABEL_RE.sub("", clean_text(title)).strip() or clean_text(title)
+    text = _FOR_JOB_ID_RE.sub("", text).strip() or text
     text = _JOB_ID_RE.sub("", text).strip() or text
     match = _CATEGORY_RE.match(text)
     if match and any(not ch.isascii() for ch in match["cat"]):
@@ -45,7 +51,8 @@ def clean_company(title: str, company: str) -> str:
     """The employer, when a job board is listed as the company and the title names the employer."""
     company = clean_text(company)
     if any(board in company.lower() for board in _BOARDS):
-        match = _JOB_ID_RE.search(_LABEL_RE.sub("", clean_text(title)))
+        text = _LABEL_RE.sub("", clean_text(title))
+        match = _FOR_JOB_ID_RE.search(text) or _JOB_ID_RE.search(text)
         if match:
             return match["company"].strip(" .-")
     return company

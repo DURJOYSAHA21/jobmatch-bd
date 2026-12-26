@@ -55,6 +55,11 @@ def test_job_board_titles_name_the_employer():
             ("Senior Manager - Card Management System (IT)", "Prime Bank PLC"),
         "Application Security Engineer (Senior Manager / Manager)- Nagad Limited- Job ID:1567743":
             ("Application Security Engineer (Senior Manager / Manager)", "Nagad Limited"),
+        # A bracket inside the employer's name.
+        "Full-stack Software Engineer (Assistant Manager/Deputy Manager) - Software Engineering & Innovation "
+        "(For Tekvision (BD) Limited) - Job ID: 1563010":
+            ("Full-stack Software Engineer (Assistant Manager/Deputy Manager) - Software Engineering & Innovation",
+             "Tekvision (BD) Limited"),
     }
     for raw, (title, company) in cases.items():
         assert jobclean.clean_title(raw) == title
