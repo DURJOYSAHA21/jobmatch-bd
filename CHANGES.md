@@ -1144,3 +1144,20 @@ Checked live after step 26: AI tailoring now answers. Two things were off in its
 | `backend/app/tailor.py` | Look-alike hyphens, curly quotes and no-break spaces in the answer are made plain before comparing, so a swap of them is no rewrite. The change notes now say what was applied: a new summary, N reworded bullets, bullets moved up, skills reordered, plus the notes on what was kept |
 
 `python -m pytest`: 492 passed.
+
+## Step 28: Recheck of the tailor and every page, phone and dark mode included (2026-12-26)
+
+Checked live with step 27 deployed: AI tailoring works and its change notes are now true. What was still off:
+
+| File | Change |
+|---|---|
+| `backend/app/jobclean.py` | A Bdjobs title with a bracket in the employer's name, "… (For Tekvision (BD) Limited) - Job ID: 1563010", now loses the suffix too, and the employer replaces "Bdjobs.com" |
+| `backend/app/tailor.py` | Suggested skills get plain hyphens ("production‑ready" showed a look-alike hyphen) |
+| `backend/app/routers/cv.py` | Tailoring twice for the same job names the copies "… (2)", "… (3)", so the CV list can tell them apart |
+| `backend/app/insights.py`, `frontend/src/jobmeta.js` | "BD" as a location counts as "Anywhere in Bangladesh" in Insights and reads "Bangladesh" in job lists |
+| `frontend/src/components/TailorPanel.jsx` | The chosen tab, "Paste the job" or "Job link", now shows as chosen (two border colours clashed, so both looked the same) |
+| `frontend/src/App.jsx` | Phone tabs put the icon above the word so all five fit a 360 px screen, and sit in a labelled nav; the profile button has a name when only its initial shows; the profile panel shows four lines of the experience text with "Show all" instead of the whole CV |
+
+### Tested
+
+- `python -m pytest`: 494 passed; `npm test`: 47 passed; `npm run build` works.

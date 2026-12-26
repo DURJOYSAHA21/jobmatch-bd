@@ -90,7 +90,9 @@ export default function TailorPanel({ profile, job, onClearJob, onTailored, onPr
               <div className="flex gap-2" role="tablist">
                 {[["text", "Paste the job"], ["url", "Job link"]].map(([key, label]) => (
                   <button key={key} type="button" role="tab" aria-selected={mode === key} onClick={() => setMode(key)}
-                    className={`${smallBtn} ${mode === key ? "border-amber text-ink" : ""}`}>
+                    className={`text-xs px-3 py-1 rounded-pill border transition-colors ${
+                      mode === key ? "border-amber/50 bg-amber/10 text-amber font-medium" : "border-line text-muted hover:text-ink"
+                    }`}>
                     {label}
                   </button>
                 ))}

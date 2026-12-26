@@ -57,9 +57,10 @@ export function attribution(job) {
   return null;
 }
 
-/** "Remote (Albania, Algeria, … 60 more)" as "Remote (62 countries)"; other places as they are. */
+/** "Remote (Albania, Algeria, … 60 more)" as "Remote (62 countries)", "BD" as "Bangladesh"; other places as they are. */
 export function shortLocation(location) {
   const text = (location || "").trim();
+  if (text.toUpperCase() === "BD") return "Bangladesh";
   const list = text.match(/^([^(]+)\((.*)\)?$/);
   if (!list) return text;
   const places = list[2].replace(/\)$/, "").split(",").filter((p) => p.trim());

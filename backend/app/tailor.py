@@ -264,7 +264,7 @@ def tailor(base: CVData, job_text: str) -> Tailored:
     # Missing keywords: short, new, unique; never something the CV already says.
     seen, keywords = set(), []
     for kw in [*ans.missing_keywords, *missing]:
-        kw = kw.strip() if isinstance(kw, str) else ""
+        kw = _plain(kw).strip() if isinstance(kw, str) else ""
         if 0 < len(kw) <= 60 and kw.lower() not in seen and not _in_text(kw, base_text):
             seen.add(kw.lower())
             keywords.append(kw)

@@ -252,6 +252,7 @@ export default function App() {
             onClick={() => setSidebarOpen((v) => !v)}
             aria-expanded={sidebarOpen}
             aria-controls="profile-panel"
+            aria-label={`Your profile: ${profile.name || "not named yet"}`}
             className="flex items-center gap-2 text-sm text-muted hover:text-ink transition-colors py-1.5 px-3 rounded-card border border-line hover:border-ink"
           >
             <span className="w-5 h-5 rounded-full bg-amber/20 border border-amber/30 flex items-center justify-center text-[10px] font-bold text-amber">
@@ -277,24 +278,25 @@ export default function App() {
       )}
 
       {/* Mobile tabs */}
-      <div className="sm:hidden flex border-b border-line print:hidden">
+      <nav aria-label="Sections" className="sm:hidden flex border-b border-line print:hidden">
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
             aria-current={tab === t.key ? "page" : undefined}
-            className={`flex-1 text-[13px] py-2.5 text-center whitespace-nowrap transition-colors border-b-2 ${
+            className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 text-[12px] py-2 whitespace-nowrap transition-colors border-b-2 ${
               tab === t.key
                 ? "border-amber text-ink"
                 : "border-transparent text-muted"
             }`}
           >
-            <span className="mr-0.5">{t.icon}</span>
+            {/* Icon above the word: five words side by side don't fit a 360px-wide phone. */}
+            <span aria-hidden="true" className="text-sm leading-none">{t.icon}</span>
             {t.short}
           </button>
         ))}
-      </div>
+      </nav>
 
       {/* ── Main content area ── */}
       <div className="flex-1 flex relative">
@@ -367,14 +369,7 @@ export default function App() {
                     </div>
                   )}
 
-                  {profile.experience && (
-                    <div>
-                      <p className="text-xs text-muted mb-1">Experience</p>
-                      <p className="text-xs text-ink leading-relaxed">
-                        {profile.experience}
-                      </p>
-                    </div>
-                  )}
+                  {profile.experience && <ProfileText text={profile.experience} />}
 
                   {profile.location && (
                     <div>
@@ -475,6 +470,26 @@ export default function App() {
           {tab === "insights" && <Insights profile={profile} />}
         </main>
       </div>
+    </div>
+  );
+}
+
+/** The profile's experience text: often a whole CV, so it opens as four lines with "Show all". */
+function ProfileText({ text }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 300;
+  return (
+    <div>
+      <p className="text-xs text-muted mb-1">Experience</p>
+      <p className={`text-xs text-ink leading-relaxed whitespace-pre-line ${long && !open ? "line-clamp-4" : ""}`}>
+        {text}
+      </p>
+      {long && (
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+          className="mt-1 text-xs text-amber underline underline-offset-4">
+          {open ? "Show less" : "Show all"}
+        </button>
+      )}
     </div>
   );
 }

@@ -44,6 +44,7 @@ def test_country_only_locations_are_grouped(client, db):
     insights.clear_cache()
     add_job(db, "A", "Python", location="Bangladesh")
     add_job(db, "B", "Python", location="")
+    add_job(db, "C", "Python", location="BD")
     names = [l["name"] for l in client.get("/insights").json()["top_locations"]]
     assert names == ["Anywhere in Bangladesh"]
 
