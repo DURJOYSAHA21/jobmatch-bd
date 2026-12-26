@@ -137,3 +137,32 @@ def test_word_files_share_the_render_slots(monkeypatch):
         for ok in taken:
             if ok:
                 pdf._SLOTS.release()
+
+
+def test_header_addresses_and_link_lines_are_clickable():
+    data = CVData.model_validate(sample())
+    data.header.links = ["github.com/asha", "Portfolio"]
+    data.sections[1].items[0].text = "Live Demo: app.example.com"
+    out = pdf.render_pdf(data, "classic")
+    with pdfplumber.open(io.BytesIO(out)) as doc:
+        uris = [h["uri"] for page in doc.pages for h in page.hyperlinks]
+        text = doc.pages[0].extract_text()
+    assert uris.count("https://github.com/asha") == 1  # boxed: one link, not split across two lines
+    assert "mailto:asha@example.com" in uris and "https://app.example.com" in uris
+    assert "Portfolio" in text and "Live Demo: app.example.com" in text  # plain words stay plain
+
+
+def test_pdf_links_reads_link_words_and_addresses(tmp_path):
+    import typst
+
+    from app import cvimport
+
+    src = tmp_path / "cv.typ"
+    src.write_text('Asha \\ #link("https://www.linkedin.com/in/asha/")[LinkedIn] | #link("mailto:a@b.co")[a\\@b.co]'
+                   ' \\ #link("file:///etc/passwd")[Local] #link("https://demo.example.app")[Live Demo]')
+    data = typst.compile(str(src))
+    assert cvimport.pdf_links(data) == [
+        ("LinkedIn", "https://www.linkedin.com/in/asha/"), ("a@b.co", "mailto:a@b.co"),
+        ("Live Demo", "https://demo.example.app"),
+    ]
+    assert cvimport.pdf_links(b"not a pdf") == [] and cvimport.pdf_links(b"%PDF-1.4 broken") == []

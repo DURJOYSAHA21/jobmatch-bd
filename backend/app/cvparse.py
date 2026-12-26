@@ -37,6 +37,7 @@ _BULLET_RE = re.compile(r"^(?:[•▪◦●■□‣⁃∙○◆►▸➢✓]\s*
 _CAPS_HEADING_RE = re.compile(r"^(?=.*[A-Z]{3})[A-Z][A-Z0-9 &/,()'.-]{2,44}$")
 _SKILL_LINE_RE = re.compile(r"^(?P<label>[^:]{1,40}):\s*(?P<list>\S.*)$")
 _LINK_LABELS_RE = re.compile(r"\s+(?:Live Demo|Source Code|Demo|Code|GitHub|Link)$", re.IGNORECASE)
+_LINK_WORDS_RE = re.compile(r"\b(?:Live Demo|Source Code|Demo|Code|GitHub|Link)\b", re.IGNORECASE)
 _TITLE_RE = re.compile(
     r"\b(?:engineer\w*|developer|intern\w*|analyst|scientist|manager|lead|assistant|consultant|researcher"
     r"|designer|architect|specialist|associate|officer|instructor|tutor|programmer|founder|volunteer)\b",
@@ -198,7 +199,7 @@ def _left_open(text: str) -> bool:
     return text.count("“") > text.count("”") or text.count("(") > text.count(")") or text.count('"') % 2 == 1
 
 
-def _parse_entries(kind: str, lines: list[tuple[str, bool]]) -> list[Item]:
+def _parse_entries(kind: str, lines: list[tuple[str, bool]], pool: "_Links | None" = None) -> list[Item]:
     items: list[Item] = []
     last = None  # "head" | "detail" | "bullet"
     for index, (text, bullet) in enumerate(lines):
@@ -236,6 +237,8 @@ def _parse_entries(kind: str, lines: list[tuple[str, bool]]) -> list[Item]:
                 continue
         if new_entry:
             items.append(_entry(kind, text))
+            if pool is not None:
+                _attach_links(items[-1], text, pool)
             last = "head"
         else:
             _add_detail(kind, items[-1], text)
@@ -258,12 +261,38 @@ def _parse_skills(lines: list[tuple[str, bool]]) -> list[Item]:
     return items[:50]
 
 
-def _parse_free(lines: list[tuple[str, bool]]) -> list[Item]:
-    """Summary, languages and custom sections: text plus bullets, wrapped lines joined."""
+def _attach_links(item: Item, line: str, pool: "_Links") -> None:
+    """A "Live Demo" or "Source Code" link on an entry's heading line: its address goes on a line of the entry's
+    text ("Live Demo: app.example.com"), where it can be edited and is printed as a link."""
+    found = []
+    for label in _LINK_WORDS_RE.findall(line):
+        uri = pool.take(label)
+        if uri:
+            found.append(f"{label}: {short_url(uri)}")
+    if found:
+        extra = "\n".join(found)
+        item.text = (f"{item.text}\n{extra}" if item.text else extra)[:5000]
+
+
+def _parse_free(lines: list[tuple[str, bool]], entries: bool = False) -> list[Item]:
+    """Summary, languages and custom sections: text plus bullets, wrapped lines joined.
+    In a custom section (entries=True), a line with bullets under it is an entry's heading, split like a
+    project ("Hackathon: Field Shift | Next.js, Python  Oct 2026" -> title, tech line, date)."""
     items = [Item()]
     last_bullet = False
-    for text, bullet in lines:
+    for index, (text, bullet) in enumerate(lines):
         item = items[-1]
+        next_is_bullet = index + 1 < len(lines) and lines[index + 1][1]
+        if entries and not bullet and next_is_bullet and len(text) <= 200 and not _ends_sentence(text) and (
+            not last_bullet or not item.bullets or text[:1].isupper()
+        ):
+            head = _entry("projects", text)
+            if item.text or item.bullets or item.title:
+                items.append(head)
+            else:
+                items[-1] = head
+            last_bullet = False
+            continue
         if bullet:
             _add_bullet(items, text)
             last_bullet = True
@@ -304,8 +333,33 @@ def _parse_header(lines: list[str]) -> tuple[Header, list[str]]:
     return header, leftover
 
 
-def parse_cv(text: str) -> CVData:
-    """The CV's sections by rules. Never raises; a file it can't read gives few sections (see found_sections)."""
+def short_url(uri: str) -> str:
+    """How a CV shows an address: "github.com/asha", not "https://www.github.com/asha/"."""
+    if uri.lower().startswith("mailto:"):
+        return uri[7:].split("?")[0]
+    shown = re.sub(r"^https?://(?:www\.)?", "", uri, flags=re.IGNORECASE).rstrip("/")
+    return shown[:300]
+
+
+class _Links:
+    """The PDF's links (cvimport.pdf_links), handed out by the words they sit on, in reading order."""
+
+    def __init__(self, links: list[tuple[str, str]] | None):
+        self._left = [(words.lower(), uri) for words, uri in (links or []) if words]
+
+    def take(self, words: str) -> str:
+        """The address of the next link on exactly these words, or ""."""
+        key = words.strip().lower()
+        for index, (on, uri) in enumerate(self._left):
+            if on == key:
+                del self._left[index]
+                return uri
+        return ""
+
+
+def parse_cv(text: str, links: list[tuple[str, str]] | None = None) -> CVData:
+    """The CV's sections by rules. Never raises; a file it can't read gives few sections (see found_sections).
+    `links` (from cvimport.pdf_links) turn link words ("LinkedIn", "Live Demo") back into addresses."""
     # Runs of spaces collapsed and the text capped: hostile files must not make the regexes slow.
     raw = [" ".join(line.split()) for line in (text or "")[:MAX_TEXT].splitlines()]
     lines = [line for line in raw if line]
@@ -325,16 +379,21 @@ def parse_cv(text: str) -> CVData:
             header_lines.append(bullet_text or line)
 
     header, leftover = _parse_header(header_lines)
+    pool = _Links(links)
+    # "LinkedIn | GitHub" in the header: the words become the addresses they link to.
+    header.links = [short_url(pool.take(label)) or label for label in header.links]
+    if header.email:
+        pool.take(header.email)  # its mailto link is the email itself
     out: list[Section] = []
     if leftover:
         out.append(new_section("custom", [Item(text=" | ".join(leftover)[:5000])]))
     for kind, heading, body in sections[:30 - len(out)]:
         if kind in _ENTRY_TYPES:
-            items = _parse_entries(kind, body)
+            items = _parse_entries(kind, body, pool)
         elif kind == "skills":
             items = _parse_skills(body)
         else:
-            items = _parse_free(body)
+            items = _parse_free(body, entries=kind == "custom")
         section = new_section(kind, items)
         section.heading = heading[:300]
         out.append(section)

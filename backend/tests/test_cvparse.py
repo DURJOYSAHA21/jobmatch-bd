@@ -228,3 +228,45 @@ def test_a_wrapped_line_with_a_capital_stays_in_its_bullet():
     research = parse_cv(text).sections[0]
     assert len(research.items) == 1 and len(research.items[0].bullets) == 3
     assert research.items[0].bullets[0].endswith("Case Study,” NBHRC, 2025.")
+
+
+def test_link_words_get_their_addresses_back():
+    # A PDF's "LinkedIn" and "Live Demo" are links whose address isn't in the text; without the
+    # addresses, the imported CV printed dead words.
+    links = [
+        ("rahim.uddin@example.com", "mailto:rahim.uddin@example.com"),
+        ("LinkedIn", "https://www.linkedin.com/in/rahim/"),
+        ("GitHub", "https://github.com/rahim"),
+        ("Live Demo", "https://shopnest.example.app/"),
+        ("Live Demo", "https://cropplan.example.app"),
+        ("Source Code", "https://github.com/rahim/library"),
+    ]
+    data = parse_cv(SAMPLE, links=links)
+    assert data.header.links == ["linkedin.com/in/rahim", "github.com/rahim", "Portfolio"]  # no link: kept as is
+    projects = by_heading(data, "Projects").items
+    assert [p.text for p in projects] == [
+        "Live Demo: shopnest.example.app", "Live Demo: cropplan.example.app", "Source Code: github.com/rahim/library",
+    ]
+    assert projects[0].org == "Next.js, FastAPI, PostgreSQL"  # the label still leaves the tech line
+
+
+def test_without_links_nothing_changes():
+    data = parse_cv(SAMPLE)
+    assert data.header.links == ["LinkedIn", "GitHub", "Portfolio"]
+    assert all(not p.text for p in by_heading(data, "Projects").items)
+
+
+def test_entries_in_an_unknown_section_keep_title_tech_and_date():
+    text = """Asha Rahman
+asha@example.com
+HACKATHONS AND COMPETITIONS
+NASA Space Apps Challenge 2026: Field Shift | Next.js, Python Oct 2026
+• Built crop-rotation recommendations from NASA Earth data.
+Other Competitions
+• Datathon 2026; 100+ problems solved.
+"""
+    items = by_heading(parse_cv(text), "Hackathons and Competitions").items
+    assert (items[0].title, items[0].org, items[0].end) == ("NASA Space Apps Challenge 2026: Field Shift",
+                                                            "Next.js, Python", "Oct 2026")
+    assert items[0].bullets == ["Built crop-rotation recommendations from NASA Earth data."]
+    assert items[1].title == "Other Competitions" and items[1].bullets == ["Datathon 2026; 100+ problems solved."]

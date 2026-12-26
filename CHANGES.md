@@ -1009,3 +1009,49 @@ A review of the code and the live site found these, each now covered by a test t
 
 - An address a user types is a claim, like an unconfirmed sign-up: only send mail to one the account proved.
 - Anything that waits on the mail server inside the request leaks timing; answer first, send after.
+
+
+## Step 24: CV tailoring that reads like the CV (2026-12-26)
+
+### Why
+
+The owner found the tailor "buggy: it doesn't feel like my CV". Tailoring his own CV (imported from his PDF) to a
+backend job showed why:
+
+- **AI rewrites were refused for naming the project's own tools.** A bullet rewritten as "…with FastAPI and
+  PostgreSQL…" was dropped because that bullet didn't say FastAPI, though the project's tech line did. Most useful
+  rewrites failed this way, so the result was a patchwork of a few changed lines.
+- **A tailored summary was refused for one area word** ("backend"), even with a "Backend" skills group on the CV.
+- **Without AI, each entry's first bullet moved down.** "Developed a course marketplace…" landed below its own
+  details, so every entry read backwards.
+- **Links were lost on import.** "LinkedIn | GitHub | Portfolio" and each project's "Live Demo" are links in the
+  PDF, but only their words were kept: the generated CV had dead words and no demo links.
+- **Entries in other sections lost their shape.** A hackathon's "Title | tools  Oct 2026" stayed one plain line.
+- **"Match score: 74 → 74"** looked like nothing happened; a reorder can't change which skills a CV states.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/rewrite_rules.py` | `rewrite_problems(..., context, allowed_words)`: a skill named in the same entry (tech line, title, other bullets) may appear in its bullets; every other word, number, scope word and negation still has to come from the bullet itself. `group_words()`: a summary may name the CV's own skill group areas |
+| `backend/app/tailor.py` | Bullets are checked with their entry as context; the summary with the skill group words |
+| `backend/app/rank.py` | Each entry's first bullet stays first; the others are reordered |
+| `backend/app/cvimport.py` | `pdf_links()`: the PDF's link words and addresses (http, https, mailto only), in reading order |
+| `backend/app/cvparse.py` | `parse_cv(text, links)`: header link words become short addresses ("github.com/asha"); "Live Demo" / "Source Code" on an entry go to its text as "Live Demo: app.example.com"; in a custom section a line with bullets under it is an entry (title, tools, date) |
+| `backend/app/routers/cv.py` | The import passes the PDF's links |
+| `backend/app/render/templates/cv.typ` | Emails, header addresses and "Label: address" lines are clickable; each header detail is boxed so an address never breaks across lines |
+| `frontend/src/cvlinks.js`, `components/CVPreview.jsx` | The preview links the same text the PDF does |
+| `frontend/src/components/TailorPanel.jsx` | "Match score stays 74: the order and wording changed, not the skills…" when the score doesn't move |
+| `frontend/src/cvedit.js` | Custom entries show a subtitle and date; labels for a project's extra line |
+
+### Tested
+
+- `python -m pytest`: 468 passed; `npm test`: 43 passed; `npm run build` works. The new tests fail without the
+  new code.
+- The owner's own PDF, imported and tailored to a junior backend job locally: links and demo links come back and
+  are clickable in the PDF, hackathons print as entries, each project's first bullet stays first, and a typical AI
+  answer now keeps the FastAPI rewrites and the summary (3 bullet rewrites and the summary pass, against 2 before).
+
+### Note
+
+A CV saved before this keeps its dead link words: "Replace from a PDF or Word file" imports it again with links.

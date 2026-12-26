@@ -21,14 +21,28 @@
 ]
 
 #let filled(x) = x != none and x != ""
-#let lines(s) = s.split("\n").map(l => [#l]).join(linebreak())
+// An email or a bare address ("github.com/asha", "https://…") prints as a clickable link showing the same
+// words; anything else stays plain text. The text is still placed as a string, never as markup.
+#let url-re = regex("^(https?://)?([A-Za-z0-9-]+\.)+[A-Za-z]{2,}(/\S*)?$")
+#let email-re = regex("^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+#let as-link(s) = if s.match(email-re) != none { link("mailto:" + s, s) } else if s.match(url-re) != none {
+  link(if s.starts-with("http") { s } else { "https://" + s }, s)
+} else { s }
+// "Live Demo: app.example.com" keeps its label and links the address. In the header each detail is boxed,
+// so a long address moves to the next line whole instead of breaking in the middle.
+#let line-link(l) = {
+  let m = l.match(regex("^([^:]{1,40}):\s+(\S+)$"))
+  if m != none and m.captures.at(1).match(url-re) != none { [#m.captures.at(0): #as-link(m.captures.at(1))] }
+  else { as-link(l) }
+}
+#let lines(s) = s.split("\n").map(l => [#line-link(l)]).join(linebreak())
 #let dates(it) = (it.start, it.end).filter(filled).join(" – ", default: "")
 
 #align(center)[
   #if filled(cv.header.name) { text(size: st.size * 2pt, weight: "bold", cv.header.name) }
   #if filled(cv.header.headline) { linebreak(); cv.header.headline }
   #let contact = (cv.header.location, cv.header.email, cv.header.phone, ..cv.header.links).filter(filled)
-  #if contact.len() > 0 { linebreak(); text(size: st.size * 0.95pt, contact.join("  |  ")) }
+  #if contact.len() > 0 { linebreak(); text(size: st.size * 0.95pt, contact.map(c => box(as-link(c))).join("  |  ")) }
 ]
 
 #for section in cv.sections {

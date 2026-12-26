@@ -332,3 +332,14 @@ def test_review_errors(seeded_client, monkeypatch):
     other = make_profile(seeded_client)
     res = seeded_client.post(f"{base_url}/{change_id}", json={"decision": "accepted"}, headers=auth(other))
     assert res.status_code == 403
+
+
+def test_a_bullet_may_name_a_tool_from_its_entrys_tech_line(monkeypatch):
+    data = sample()
+    data["sections"][1]["items"][0]["org"] = "Acme | Django, PostgreSQL"
+    data["sections"][1]["items"][0]["bullets"] = ["Built REST APIs", "Wrote SQL reports"]
+    monkeypatch.setattr(llm, "chat_json", lambda system, user: answer(
+        summary="", items=[{"ref": "s2.0", "bullets": ["Built REST APIs in Django", "Wrote SQL reports"]}]))
+    out = tailor.tailor(CVData.model_validate(data), JOB)
+    assert section(out.data, "experience").items[0].bullets[0] == "Built REST APIs in Django"
+    assert not any("Kept one original bullet" in c for c in out.changes)

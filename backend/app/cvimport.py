@@ -38,6 +38,40 @@ def extract_text(filename: str, data: bytes) -> str:
     return text
 
 
+MAX_LINKS = 40
+
+
+def pdf_links(data: bytes) -> list[tuple[str, str]]:
+    """
+    The PDF's clickable links as (the words they sit on, address), in reading order. A CV's
+    "LinkedIn | GitHub" or "Live Demo" are links whose address isn't in the text; without them
+    the imported CV had dead words where the original had links. Only http(s) and mailto
+    addresses; never raises (a CV without links, or an odd file, gives []).
+    """
+    if not data.startswith(b"%PDF-"):
+        return []
+    try:
+        import pdfplumber
+
+        found: list[tuple[int, float, float, str, str]] = []
+        with pdfplumber.open(io.BytesIO(data)) as pdf:
+            for number, page in enumerate(pdf.pages[:10]):
+                for link in page.hyperlinks[:MAX_LINKS]:
+                    uri = (link.get("uri") or "").strip()
+                    if not uri.lower().startswith(("http://", "https://", "mailto:")) or len(uri) > 300:
+                        continue
+                    box = (max(link["x0"], 0), max(link["top"], 0), min(link["x1"], page.width),
+                           min(link["bottom"], page.height))
+                    if box[2] <= box[0] or box[3] <= box[1]:
+                        continue
+                    words = " ".join((page.crop(box).extract_text() or "").split())[:60]
+                    found.append((number, round(link["top"]), link["x0"], words, uri))
+        found.sort()
+        return [(words, uri) for _, _, _, words, uri in found][:MAX_LINKS]
+    except Exception:
+        return []
+
+
 MAX_DOCX_UNPACKED = 20 * 1024 * 1024  # a real CV is well under 1 MB unpacked
 
 

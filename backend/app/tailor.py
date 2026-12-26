@@ -135,7 +135,8 @@ def tailor(base: CVData, job_text: str) -> Tailored:
         if added or not _numbers(summary) <= base_numbers:
             missing += sorted(added)
             notes.append("Kept your summary: the suggested one claimed something your CV doesn't state.")
-        elif rewrite_rules.summary_problems(summary, [base_text]):
+        elif rewrite_rules.summary_problems(summary, [base_text], rewrite_rules.group_words(
+                [i.title for s in base.sections if s.type == "skills" for i in s.items])):
             notes.append("Kept your summary: each sentence of a new one must restate a sentence of your CV.")
         else:
             section = next((s for s in data.sections if s.type == "summary"), None)
@@ -167,7 +168,8 @@ def tailor(base: CVData, job_text: str) -> Tailored:
             source = max(unused, key=lambda b: _overlap(candidate, b))
             unused.remove(source)
             added = new_skills(candidate)
-            problems = rewrite_rules.rewrite_problems(candidate, source)
+            # The entry's own title, tech line and bullets: a tool it lists may be named in any of its bullets.
+            problems = rewrite_rules.rewrite_problems(candidate, source, _item_text(item))
             if added:
                 missing += sorted(added)
                 problems.insert(0, f"adds {', '.join(sorted(added))}")

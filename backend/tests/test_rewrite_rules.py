@@ -63,3 +63,28 @@ def test_a_number_word_the_source_has_passes():
 ])
 def test_a_scope_word_taken_out_of_its_context_fails(candidate, source):
     assert rewrite_problems(candidate, source)
+
+
+def test_a_rewrite_may_name_a_tool_its_own_entry_lists():
+    # The project's tech line says FastAPI: "with FastAPI" in its bullet is true, and was always refused.
+    source = "Developed a web application that ranks job postings."
+    candidate = "Developed a web application with FastAPI that ranks job postings."
+    assert rewrite_problems(candidate, source)  # alone, the bullet doesn't say FastAPI
+    assert rewrite_problems(candidate, source, context="JobMatch | FastAPI, PostgreSQL") == []
+    # Only the entry's own tools: anything else stays refused.
+    assert rewrite_problems("Developed a web application with Django that ranks job postings.", source,
+                            context="JobMatch | FastAPI, PostgreSQL")
+
+
+def test_context_lends_skills_not_other_words():
+    source = "Built a dashboard."
+    assert rewrite_problems("Led a team that built a FastAPI dashboard.", source, context="FastAPI, led team")
+
+
+def test_a_summary_may_name_an_area_the_skills_list_claims():
+    cv = "Student seeking a software engineering internship. Skills: FastAPI, PostgreSQL."
+    summary = "Student seeking a backend software engineering internship."
+    assert summary_problems(summary, [cv])
+    from app.rewrite_rules import group_words
+
+    assert summary_problems(summary, [cv], group_words(["Backend", "Testing and DevOps"])) == []
