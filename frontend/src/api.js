@@ -111,6 +111,8 @@ export const api = {
     form.append("file", file);
     return request(`/cv/${profileId}/import`, { method: "POST", body: form });
   },
+  // The saved CV, still one block of text, sorted into sections: a draft like importCV's.
+  splitCV: (profileId) => request(`/cv/${profileId}/split`, { method: "POST" }),
   giveAIConsent: (profileId) => request(`/cv/${profileId}/ai-consent`, { method: "POST" }),
   // body: exactly one of { job_id }, { text }, { url }.
   // PDF or Word file of a saved CV (format "pdf" | "docx"), downloaded as a blob (it needs the token).

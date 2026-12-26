@@ -1,6 +1,6 @@
 // Pieces shared by the job card, the list row and All Jobs.
 import { JOB_TYPE_LABEL, WORK_MODE_LABEL } from "../filters";
-import { companyInitial, postedAgo } from "../jobmeta";
+import { companyInitial, postedAgo, shortLocation } from "../jobmeta";
 import DeadlineBadge from "./DeadlineBadge";
 
 export function scoreTone(score) {
@@ -81,7 +81,7 @@ export function JobFacts({ job }) {
   const posted = postedAgo(job.created_at);
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      {job.location && <Chip>📍 {job.location}</Chip>}
+      {job.location && <Chip>📍 {shortLocation(job.location)}</Chip>}
       {job.work_mode && <Chip>{job.work_mode === "remote" ? "🏠" : "🏢"} {WORK_MODE_LABEL[job.work_mode]}</Chip>}
       {job.job_type && <Chip>💼 {JOB_TYPE_LABEL[job.job_type]}</Chip>}
       {job.min_years != null && <Chip>🎓 {yearsLabel(job.min_years)}</Chip>}

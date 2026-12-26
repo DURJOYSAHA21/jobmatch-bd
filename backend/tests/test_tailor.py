@@ -343,3 +343,44 @@ def test_a_bullet_may_name_a_tool_from_its_entrys_tech_line(monkeypatch):
     out = tailor.tailor(CVData.model_validate(data), JOB)
     assert section(out.data, "experience").items[0].bullets[0] == "Built REST APIs in Django"
     assert not any("Kept one original bullet" in c for c in out.changes)
+
+
+def test_a_cv_in_one_block_of_text_is_tailored_in_sections(seeded_client):
+    from test_cvparse import RAW_TEXT
+
+    from app.cvdoc import from_raw_text
+
+    p = make_profile(seeded_client)
+    raw = from_raw_text(RAW_TEXT).model_dump(mode="json")
+    assert seeded_client.post(f"/cv/{p['id']}/documents", json={"data": raw}, headers=auth(p)).status_code == 201
+    res = seeded_client.post(f"/cv/{p['id']}/tailor", json={"text": "React and FastAPI developer"}, headers=auth(p))
+    assert res.status_code == 200, res.text
+    types = [s["type"] for s in res.json()["document"]["data"]["sections"]]
+    assert {"summary", "projects", "skills", "education"} <= set(types)
+    # The saved base CV is not changed.
+    base = next(d for d in seeded_client.get(f"/cv/{p['id']}/documents", headers=auth(p)).json() if d["kind"] == "base")
+    full = seeded_client.get(f"/cv/{p['id']}/documents/{base['id']}", headers=auth(p)).json()
+    assert [s["type"] for s in full["data"]["sections"]] == ["custom"]
+
+
+def test_split_returns_a_draft_and_saves_nothing(seeded_client):
+    from test_cvparse import RAW_TEXT
+
+    from app.cvdoc import from_raw_text
+
+    owner = make_profile(seeded_client)
+    other = make_profile(seeded_client)
+    url = f"/cv/{owner['id']}/split"
+    assert seeded_client.post(url, headers=auth(owner)).status_code == 404  # no CV yet
+    raw = from_raw_text(RAW_TEXT).model_dump(mode="json")
+    seeded_client.post(f"/cv/{owner['id']}/documents", json={"data": raw}, headers=auth(owner))
+    assert seeded_client.post(url, headers=auth(other)).status_code == 403
+    res = seeded_client.post(url, headers=auth(owner))
+    assert res.status_code == 200 and res.json()["reason"] == "rules"
+    assert [s["type"] for s in res.json()["data"]["sections"]][:2] == ["summary", "projects"]
+    docs = seeded_client.get(f"/cv/{owner['id']}/documents", headers=auth(owner)).json()
+    full = seeded_client.get(f"/cv/{owner['id']}/documents/{docs[0]['id']}", headers=auth(owner)).json()
+    assert [s["type"] for s in full["data"]["sections"]] == ["custom"]
+    # A CV already in sections has nothing to split.
+    p = with_base_cv(seeded_client)
+    assert seeded_client.post(f"/cv/{p['id']}/split", headers=auth(p)).status_code == 409

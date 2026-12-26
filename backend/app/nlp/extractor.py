@@ -30,6 +30,14 @@ logger = logging.getLogger(__name__)
 # separators (comma list, bullet, "/", or a skill-list heading nearby)
 # rather than mid-sentence, to cut down on false positives.
 _AMBIGUOUS_SHORT_ALIASES = {"r", "go", "cv"}
+# "CV" is far more often a résumé than computer vision: "send your CV/resume", "CV: attach it".
+# Words like these within three tokens mean the résumé.
+_RESUME_WORDS = {
+    "resume", "résumé", "cover", "letter", "send", "submit", "apply", "applying", "updated", "update",
+    "attach", "attached", "email", "upload", "your", "my", "his", "her", "their", "detailed", "along",
+    "photo", "photograph", "copy", "drop", "share", "write", "writing", "review", "reviewed", "tailor",
+    "tailored", "download", "pdf", "docx", "word", "template", "format", "file",
+}
 
 
 @lru_cache(maxsize=1)
@@ -83,6 +91,11 @@ def extract_skills(text: str) -> set[str]:
             separators = {",", "\n", "-", "/", "*", "\u2022", ":", ""}
             if before not in separators and after not in separators:
                 continue
+            if alias == "cv":
+                near = {t.lower_ for t in doc[max(0, start - 3) : min(len(doc), end + 3)]}
+                # "CV:" is a label ("CV: attach your CV"), not a skill in a list.
+                if after == ":" or near & _RESUME_WORDS:
+                    continue
 
         found.add(canonical)
 

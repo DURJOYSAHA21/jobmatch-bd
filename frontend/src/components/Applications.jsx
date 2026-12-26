@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { todayInDhaka } from "../deadline";
 import { applicationHint } from "../filters";
-import { attribution, sourceName } from "../jobmeta";
+import { attribution, shortLocation, sourceName } from "../jobmeta";
 import DeadlineBadge from "./DeadlineBadge";
 import { CompanyAvatar } from "./JobBits";
 
@@ -151,7 +151,7 @@ function ApplicationCard({ entry, hint, onSave }) {
           <h3 className="text-[15px] font-semibold text-ink leading-snug">{job.title}</h3>
           <p className="text-sm text-muted truncate">
             {job.company}
-            {job.location && ` · ${job.location}`}
+            {job.location && ` · ${shortLocation(job.location)}`}
           </p>
         </div>
         <select

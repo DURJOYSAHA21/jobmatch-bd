@@ -405,3 +405,28 @@ def found_sections(data: CVData) -> int:
     return sum(
         1 for s in data.sections if any(i.title or i.org or i.text or i.bullets for i in s.items)
     )
+
+
+def is_raw(data: CVData) -> bool:
+    """A CV still as the fallback import left it (cvdoc.from_raw_text): one section of plain text."""
+    if len(data.sections) != 1:
+        return False
+    section = data.sections[0]
+    return section.type == "custom" and bool(section.items) and all(
+        i.text and not (i.title or i.org or i.location or i.start or i.end or i.bullets) for i in section.items
+    )
+
+
+def split_raw(data: CVData) -> CVData | None:
+    """A raw-text CV sorted into sections by the rules, or None when it isn't raw or the rules can't.
+    What the person typed in the header wins over what the rules read from the text."""
+    if not is_raw(data):
+        return None
+    parsed = parse_cv("\n".join(i.text for i in data.sections[0].items))
+    if found_sections(parsed) < 2:
+        return None
+    for field in Header.model_fields:
+        mine = getattr(data.header, field)
+        if mine:
+            setattr(parsed.header, field, mine)
+    return parsed

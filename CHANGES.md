@@ -1055,3 +1055,41 @@ backend job showed why:
 ### Note
 
 A CV saved before this keeps its dead link words: "Replace from a PDF or Word file" imports it again with links.
+
+## Step 25: Fixes from using the live site (2026-12-26)
+
+The whole signed-in site was used as a student would: Matches, All Jobs, My CV (import and tailor), Applications,
+Insights and the profile panel.
+
+### What was wrong
+
+- **Tailoring changed nothing for a CV saved by an old import.** Such a CV is one "From your file" section of plain
+  text, so there were no entries, bullets or skill groups to reorder or reword: the tailored copy came out the same.
+- **"Computer Vision" as a matched skill on web jobs.** The alias "cv" matched "send your CV/resume" and "CV:".
+- **Raw HTML and styled letters in job titles:** "Digital Marketing &#038; IT Support", "𝗛𝗶𝗿𝗶𝗻𝗴: 𝗔𝗜 𝗧𝗲𝗰𝗵 𝗟𝗲𝗮𝗱",
+  "Job Title: Junior Software Engineer".
+- **The same job twice** when two sources spell the company differently ("Sefbee Tech Limited" / "SefBee Tech").
+- **"Remote (Albania, Algeria, …" cut mid-word** on job cards, and counted as a place called "Remote (Albania" in
+  Insights.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/cvparse.py` | `is_raw()` spots a CV still in one block of text; `split_raw()` sorts it into sections by the import rules, keeping what the person typed in the header |
+| `backend/app/routers/cv.py` | Tailoring sorts a one-block CV into sections first (the saved base CV is left as it is); `POST /cv/{id}/split` returns the saved CV sorted into sections as a draft, saving nothing |
+| `frontend/src/components/CVEditor.jsx`, `cvedit.js`, `api.js` | A one-block CV shows "Split into sections": the result opens as a draft to check before it replaces the CV |
+| `backend/app/nlp/extractor.py` | "CV" near résumé words (resume, cover letter, send, apply, your…) or as a label ("CV:") is not Computer Vision |
+| `backend/app/jobclean.py` (new) | Entities decoded, styled letters made plain (NFKC), "Job Title:" labels removed; company and title keys for duplicates ignore case, punctuation and Ltd/Limited/PLC |
+| `backend/app/fetchers/manager.py` | New jobs are stored clean; duplicates are found with those keys |
+| `backend/app/schemas.py` | `JobOut` shows title, company and location clean, so jobs stored before this read right too |
+| `backend/app/insights.py` | Every "Remote (…)" location counts as Remote |
+| `frontend/src/jobmeta.js` and job cards | `shortLocation()`: "Remote (62 countries)" instead of a cut list |
+
+### Tested
+
+- `python -m pytest`: 477 passed; `npm test`: 45 passed; `npm run build` works.
+
+### Note
+
+Jobs already stored twice stay until they close; new copies are no longer added.

@@ -108,3 +108,12 @@ export async function saveBase(doc, data, { create, update }) {
   if (!doc) return create({ title: "My CV", data, template: "classic" });
   return update(doc.id, { data, template: doc.template });
 }
+
+/** A CV still as the fallback import left it: one section of plain text (backend cvparse.is_raw). */
+export function isRawCV(data) {
+  const sections = data?.sections || [];
+  if (sections.length !== 1 || sections[0].type !== "custom" || !sections[0].items?.length) return false;
+  return sections[0].items.every(
+    (i) => i.text && !(i.title || i.org || i.location || i.start || i.end || i.bullets?.length),
+  );
+}

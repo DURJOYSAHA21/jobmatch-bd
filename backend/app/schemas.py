@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app import jobclean
 from app import llm as _llm
 
 from app.job_filters import JobFilters
@@ -153,6 +154,17 @@ class JobOut(BaseModel):
     job_type: str | None = None
     work_mode: str | None = None
     min_years: int | None = None
+
+    # Rows stored before app/jobclean.py was used at fetch time still hold "&#038;" and styled letters.
+    @field_validator("title", mode="after")
+    @classmethod
+    def _clean_title(cls, value: str) -> str:
+        return jobclean.clean_title(value)
+
+    @field_validator("company", "location", mode="after")
+    @classmethod
+    def _clean(cls, value: str) -> str:
+        return jobclean.clean_text(value)
 
 
 # ---------- Match ----------

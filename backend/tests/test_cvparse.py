@@ -270,3 +270,36 @@ Other Competitions
                                                             "Next.js, Python", "Oct 2026")
     assert items[0].bullets == ["Built crop-rotation recommendations from NASA Earth data."]
     assert items[1].title == "Other Competitions" and items[1].bullets == ["Datathon 2026; 100+ problems solved."]
+
+
+RAW_TEXT = """Asha Rahman
+Dhaka, Bangladesh | +880 1700 000000 | asha@example.com
+SUMMARY
+Final-year CSE student who builds web apps.
+PROJECTS
+ShopLite | React, FastAPI 2025
+• Built a shop with a FastAPI backend and React pages.
+• Added PDF receipts.
+SKILLS
+Languages: Python, JavaScript
+EDUCATION
+BRAC University 2022 – 2026
+B.Sc. in Computer Science and Engineering"""
+
+
+def test_a_cv_left_in_one_block_of_text_is_split_into_sections():
+    from app.cvdoc import CVData, Header, from_raw_text
+    from app.cvparse import is_raw, split_raw
+
+    raw = from_raw_text(RAW_TEXT)
+    raw.header = Header(name="Asha R.")  # typed by the person: it wins over the text
+    assert is_raw(raw)
+    split = split_raw(raw)
+    assert [s.type for s in split.sections] == ["summary", "projects", "skills", "education"]
+    project = split.sections[1].items[0]
+    assert project.title.startswith("ShopLite") and len(project.bullets) == 2
+    assert split.header.name == "Asha R." and split.header.email == "asha@example.com"
+    # A CV already in sections, or text the rules can't sort, is left alone.
+    assert split_raw(split) is None and not is_raw(split)
+    assert split_raw(from_raw_text("just a few words")) is None
+    assert split_raw(CVData()) is None

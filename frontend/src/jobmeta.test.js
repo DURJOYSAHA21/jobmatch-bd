@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { attribution, companyInitial, postedAgo, sourceName } from "./jobmeta.js";
+import { attribution, companyInitial, postedAgo, shortLocation, sourceName } from "./jobmeta.js";
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 
@@ -54,4 +54,13 @@ test("attribution names each licensed source with its required link", () => {
   // Without a link there is nothing to show; Himalayas still gets its home page.
   assert.deepEqual(attribution({ source: "himalayas", source_attribution_url: "" }), { name: "Himalayas", url: "https://himalayas.app" });
   assert.equal(attribution({ source: "jsearch", source_attribution_url: "" }), null);
+});
+
+
+test("a long remote country list is shown as a count", () => {
+  assert.equal(shortLocation("Remote (Albania, Algeria, Angola, Argentina, Armenia)"), "Remote (5 countries)");
+  assert.equal(shortLocation("Remote (Albania, Algeria, Angola, Argent"), "Remote (4 countries)");
+  assert.equal(shortLocation("Remote (Worldwide)"), "Remote (Worldwide)");
+  assert.equal(shortLocation("Dhaka, Bangladesh"), "Dhaka, Bangladesh");
+  assert.equal(shortLocation(""), "");
 });

@@ -141,3 +141,13 @@ def test_profile_skills_are_read_once_for_all_jobs(monkeypatch):
     for job in jobs:
         matcher.compute_match(profile, job)
     assert sum("unique text 8431" in c for c in calls) == 1
+
+
+def test_cv_meaning_resume_is_not_computer_vision():
+    # Job posts ask for "your CV": that is a résumé, not a skill.
+    for text in ["Apply with your updated CV/resume", "CV, resume and cover letter", "CV: attach it",
+                 "Send CV to hr@example.com", "Please attach a CV with photo"]:
+        assert "Computer Vision" not in extract_skills(text), text
+    # In a skills list it still counts.
+    assert "Computer Vision" in extract_skills("Skills: Python, CV, NLP")
+    assert "Computer Vision" in extract_skills("Python\nCV\nNLP")

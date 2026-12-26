@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { addSkill, lineDiff, moveAt, newItem, newSection, removeAt, replaceAt, saveBase, SECTION_TYPES } from "./cvedit.js";
+import { addSkill, isRawCV, lineDiff, moveAt, newItem, newSection, removeAt, replaceAt, saveBase, SECTION_TYPES } from "./cvedit.js";
 
 test("moveAt moves within bounds and returns a new list", () => {
   const list = ["a", "b", "c"];
@@ -81,4 +81,13 @@ test("saveBase replaces an existing CV in place and keeps its template", async (
     update: async (id, body) => calls.push(["update", id, body]),
   });
   assert.deepEqual(calls, [["update", 7, { data: { sections: [] }, template: "modern" }]]);
+});
+
+
+test("a CV still in one block of text is spotted", () => {
+  const raw = { sections: [{ type: "custom", items: [{ text: "Asha\nSUMMARY\n..." }] }] };
+  assert.equal(isRawCV(raw), true);
+  assert.equal(isRawCV({ sections: [{ type: "custom", items: [{ text: "x", bullets: ["y"] }] }] }), false);
+  assert.equal(isRawCV({ sections: [{ type: "summary", items: [{ text: "x" }] }] }), false);
+  assert.equal(isRawCV({ sections: [] }), false);
 });

@@ -305,6 +305,19 @@ def import_cv(
     return ImportOut(data=from_raw_text(text), ai_used=False, reason=reason)
 
 
+@router.post("/{profile_id}/split", response_model=ImportOut)
+def split_base(profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
+    """The saved base CV, when it is still one block of text, sorted into sections as a draft to
+    review; nothing is saved here."""
+    base_doc = db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="base").first()
+    if base_doc is None:
+        raise HTTPException(status_code=404, detail="Make your CV in the My CV tab first.")
+    data = cvparse.split_raw(CVData.model_validate_json(base_doc.data))
+    if data is None:
+        raise HTTPException(status_code=409, detail="We couldn't find sections in this CV's text.")
+    return ImportOut(data=data, ai_used=False, reason="rules")
+
+
 @router.post("/{profile_id}/ai-consent")
 def give_ai_consent(profile: models.Profile = Depends(require_profile_owner), db: Session = Depends(get_db)):
     """The user agreed that AI features send their CV to the LLM provider (one time)."""
@@ -358,6 +371,11 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
     if base_doc is None:
         raise HTTPException(status_code=409, detail="Make your CV in the My CV tab first.")
     base = CVData.model_validate_json(base_doc.data)
+    # A CV still in one block of text (an old import) has nothing to reorder or reword: sort it
+    # into sections first. The saved base CV is left as it is; the tailored copy gets the sections.
+    split = cvparse.split_raw(base)
+    if split is not None:
+        base = split
     # Checked before the job text is fetched, so a full list costs no fetch.
     if db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="tailored").count() >= MAX_TAILORED:
         raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
