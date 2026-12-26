@@ -29,6 +29,7 @@ squeezing out a fancier black-box model.
 import logging
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 from app.nlp import embeddings
 from app.nlp.extractor import extract_skills, extract_skills_from_list
@@ -212,10 +213,18 @@ def _build_explanation(
     return " ".join(sentences)
 
 
+@lru_cache(maxsize=256)
+def _profile_skills(skills: str, full_text: str) -> frozenset[str]:
+    """
+    A profile's skills, worked out once: /match scores every open job against
+    the same profile, and running spaCy over its text for each job was most of the cost.
+    Keyed on the text itself, so an edited profile is read again.
+    """
+    return frozenset(extract_skills_from_list(skills) | extract_skills(full_text))
+
+
 def compute_match(profile, job) -> MatchResult:
-    profile_skills = extract_skills_from_list(profile.skills) | extract_skills(
-        profile_full_text(profile)
-    )
+    profile_skills = set(_profile_skills(profile.skills or "", profile_full_text(profile)))
     job_skills = extract_skills(job.description or "")
 
     breakdown = {

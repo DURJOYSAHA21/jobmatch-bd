@@ -118,6 +118,7 @@ export default function AccountPanel({
               type="email"
               required
               autoComplete="email"
+              aria-label="Email"
               placeholder="Email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -129,6 +130,7 @@ export default function AccountPanel({
               type="password"
               required
               autoComplete={mode === "signin" || mode === "verify" ? "current-password" : "new-password"}
+              aria-label={mode === "signin" || mode === "verify" ? "Password" : "New password"}
               placeholder={
                 mode === "signin" || mode === "verify" ? "Password" : `New password (at least ${MIN_PASSWORD} characters)`
               }
@@ -147,7 +149,7 @@ export default function AccountPanel({
               </span>
             </label>
           )}
-          {(error || authError) && <p className="text-xs text-coral">{error || authError}</p>}
+          {(error || authError) && <p role="alert" className="text-xs text-coral">{error || authError}</p>}
           <button type="submit" disabled={busy} className={primaryClass}>
             {busy
               ? "Please wait…"

@@ -8,7 +8,7 @@ an email has an account, except sign-up, which has to say "taken".
 """
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -23,7 +23,7 @@ from app.accounts import (
     valid_email,
 )
 from app.config import SITE_URL
-from app.database import get_db
+from app.database import SessionLocal, get_db
 from app.notifications.outbox import send_counted
 from app.passwords import hash_password, verify_password
 from app.security import new_login_token, token_opens_profile
@@ -57,17 +57,24 @@ def _logged_in(db: Session, profile: models.Profile, is_new: bool = False) -> sc
     )
 
 
-def _send_verify_link(db: Session, profile: models.Profile) -> None:
+def _send_account_email(to: str, subject: str, body: str) -> None:
+    """Runs after the answer is sent, in its own session (the request's is closed by then)."""
+    with SessionLocal() as db:
+        send_counted(db, to, subject, body, kind="account")
+
+
+def _send_verify_link(db: Session, profile: models.Profile, background: BackgroundTasks) -> None:
     token = new_email_token(db, profile, "verify")
     db.commit()
-    send_counted(
-        db,
+    # Sent in the background: if the answer waited for the mail server, the
+    # time it takes would show which addresses have an account (resend, forgot).
+    background.add_task(
+        _send_account_email,
         profile.account_email,
         "Confirm your JobMatch BD account",
         "Welcome to JobMatch BD!\n\nConfirm your email address to start using your account:\n"
         f"{SITE_URL}/?verify={token}\n\nThe link works for 24 hours. "
         "If you didn't sign up, ignore this email.\n\n— JobMatch BD",
-        kind="account",
     )
 
 
@@ -75,6 +82,7 @@ def _send_verify_link(db: Session, profile: models.Profile) -> None:
 def signup(
     payload: schemas.SignupIn,
     request: Request,
+    background: BackgroundTasks,
     x_profile_token: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
@@ -100,7 +108,7 @@ def signup(
     profile.account_email = email
     profile.password_hash = hash_password(payload.password)
     db.flush()
-    _send_verify_link(db, profile)
+    _send_verify_link(db, profile, background)
     return {"status": "verification_sent"}
 
 
@@ -134,12 +142,14 @@ def _sent_recently(db: Session, profile: models.Profile, purpose: str) -> bool:
 
 
 @router.post("/resend-verification")
-def resend_verification(payload: schemas.EmailIn, request: Request, db: Session = Depends(get_db)):
+def resend_verification(
+    payload: schemas.EmailIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)
+):
     _limit_ip(db, request)
     profile = db.query(models.Profile).filter_by(account_email=normalize_email(payload.email)).first()
     if profile is not None and profile.email_verified_at is None:
         if not _sent_recently(db, profile, "verify"):
-            _send_verify_link(db, profile)
+            _send_verify_link(db, profile, background)
     return {"status": "ok"}
 
 
@@ -159,22 +169,23 @@ def login(payload: schemas.LoginIn, request: Request, db: Session = Depends(get_
 
 
 @router.post("/forgot-password")
-def forgot_password(payload: schemas.EmailIn, request: Request, db: Session = Depends(get_db)):
+def forgot_password(
+    payload: schemas.EmailIn, request: Request, background: BackgroundTasks, db: Session = Depends(get_db)
+):
     _limit_ip(db, request)
     profile = db.query(models.Profile).filter_by(account_email=normalize_email(payload.email)).first()
     # Only confirmed accounts: an unconfirmed one is replaced by signing up again.
     if profile is not None and profile.email_verified_at is not None and not _sent_recently(db, profile, "reset"):
         token = new_email_token(db, profile, "reset")
         db.commit()
-        send_counted(
-            db,
+        background.add_task(
+            _send_account_email,
             profile.account_email,
             "Reset your JobMatch BD password",
             f"Someone asked to reset the password of this JobMatch BD account.\n\n"
             f"Choose a new password here:\n{SITE_URL}/?reset={token}\n\n"
             "The link works once, for 1 hour. If it wasn't you, ignore this email: "
             "your password stays the same.\n\n— JobMatch BD",
-            kind="account",
         )
     return {"status": "ok"}
 

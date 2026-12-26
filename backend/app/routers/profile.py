@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, UploadFile
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app import models, schemas
+from app import cvparse, models, schemas
 from app.config import MAX_CV_MB, MAX_TOTAL_CV_MB
 from app.database import get_db
 from app.job_filters import JobFilters
@@ -67,7 +67,7 @@ def save_filters(
 
 
 @router.post("/{profile_id}/cv", response_model=schemas.CVParseOut)
-async def upload_cv(
+def upload_cv(
     file: UploadFile,
     profile: models.Profile = Depends(require_profile_owner),
     db: Session = Depends(get_db),
@@ -84,7 +84,9 @@ async def upload_cv(
     max_bytes = int(MAX_CV_MB * 1024 * 1024)
     # Read one byte past the limit: enough to know it's too big without
     # pulling a huge upload into memory.
-    file_bytes = await file.read(max_bytes + 1)
+    # A plain def (FastAPI runs it in a thread): reading a PDF and running spaCy
+    # take seconds, and in an async def they would stall every other request.
+    file_bytes = file.file.read(max_bytes + 1)
     if len(file_bytes) > max_bytes:
         raise HTTPException(status_code=413, detail=f"CV is too large (max {MAX_CV_MB:g} MB)")
     # The browser's content type is just a claim; real PDFs start with %PDF-.
@@ -120,7 +122,15 @@ async def upload_cv(
     profile.skills = ", ".join(merged_skills)
 
     if not profile.education and parsed["education_guess"]:
-        profile.education = parsed["education_guess"]
+        profile.education = parsed["education_guess"][:200]  # the column's size
+
+    # The name and city at the top of the CV fill an empty profile, so the
+    # account doesn't stay "Your profile" and the location signal has something to use.
+    name_guess, location_guess = _contact_guesses(parsed["raw_text"])
+    if not profile.name and name_guess:
+        profile.name = name_guess
+    if not profile.location and location_guess:
+        profile.location = location_guess
 
     db.commit()
 
@@ -128,7 +138,35 @@ async def upload_cv(
         raw_text_preview=parsed["raw_text"][:500],
         skills=parsed["skills"],
         education_guess=parsed["education_guess"],
+        name_guess=name_guess,
+        location_guess=location_guess,
     )
+
+
+# First lines that are a title, not a person's name.
+_NOT_A_NAME = {"cv", "resume", "résumé", "curriculum vitae", "profile", "contact"}
+
+
+def _contact_guesses(text: str) -> tuple[str, str]:
+    """
+    Name and location from the CV's contact block (the rules import's header).
+    A name must look like one (2 to 5 words of letters), so a first line such as
+    "CURRICULUM VITAE" or a sentence is left out rather than shown as the name.
+    """
+    try:
+        header = cvparse.parse_cv(text or "").header
+    except Exception:  # a guess is optional; never fail the upload over it
+        return "", ""
+    name = " ".join(header.name.split())
+    words = name.replace(".", " ").replace("-", " ").split()
+    looks_like_name = (
+        2 <= len(words) <= 5
+        and all(w.isalpha() for w in words)
+        and name.lower() not in _NOT_A_NAME
+        and len(name) <= 80
+    )
+    location = " ".join(header.location.split())[:200]
+    return (name if looks_like_name else ""), location
 
 
 @router.get("/{profile_id}/cv")

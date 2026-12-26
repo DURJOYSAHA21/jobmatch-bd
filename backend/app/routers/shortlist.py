@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, Header, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import models, schemas
 from app.database import get_db
@@ -89,6 +89,7 @@ def list_shortlist(
 ):
     return (
         db.query(models.Shortlist)
+        .options(joinedload(models.Shortlist.job))  # one query, not one per entry
         .filter_by(profile_id=profile.id)
         .order_by(models.Shortlist.created_at.desc())
         .all()

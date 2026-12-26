@@ -10,7 +10,7 @@ from app.job_filters import JobFilters
 
 # ---------- Profile ----------
 
-class ProfileCreate(BaseModel):
+class ProfileBase(BaseModel):
     name: str = ""
     email: str = ""
     education: str = ""
@@ -18,6 +18,19 @@ class ProfileCreate(BaseModel):
     interests: str = ""
     experience: str = ""
     location: str = ""
+
+
+class ProfileCreate(ProfileBase):
+    """What PUT /profile accepts. The limits match the columns (Postgres refuses
+    longer values with a 500) and keep matching cheap, since every job is scored
+    against the whole text. ProfileOut has no limits, so older long rows still load."""
+    name: str = Field(default="", max_length=200)
+    email: str = Field(default="", max_length=255)
+    education: str = Field(default="", max_length=200)
+    skills: str = Field(default="", max_length=5_000)
+    interests: str = Field(default="", max_length=2_000)
+    experience: str = Field(default="", max_length=10_000)
+    location: str = Field(default="", max_length=200)
 
 
 class CVInfoOut(BaseModel):
@@ -28,7 +41,7 @@ class CVInfoOut(BaseModel):
     uploaded_at: datetime
 
 
-class ProfileOut(ProfileCreate):
+class ProfileOut(ProfileBase):
     model_config = ConfigDict(from_attributes=True)
     id: int
     created_at: datetime
@@ -116,6 +129,9 @@ class CVParseOut(BaseModel):
     raw_text_preview: str
     skills: list[str]
     education_guess: str | None
+    # Read from the CV's contact block; only saved when the profile had none.
+    name_guess: str = ""
+    location_guess: str = ""
 
 
 # ---------- Job ----------

@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from sqlalchemy.orm import Session
 
 from app import models
+from app.accounts import confirmed_alert_email
 from app.deadlines import BD_TZ, today_bd
 from app.notifications.outbox import send_counted
 
@@ -59,6 +60,8 @@ def send_application_reminders(db: Session, today: date | None = None) -> dict:
     sent = 0
     for items in due.values():
         profile = items[0][0].profile
+        if not confirmed_alert_email(profile):
+            continue  # an address the account never confirmed gets nothing
         if _send(db, profile, items):
             sent += 1
             for entry, _ in items:
@@ -82,4 +85,4 @@ def _send(db: Session, profile: models.Profile, items: list) -> bool:
     lines += ["Update them in JobMatch BD → Applications.", "", "— JobMatch BD"]
     count = len(items)
     subject = f"JobMatch BD: {count} application reminder{'' if count == 1 else 's'}"
-    return send_counted(db, profile.email, subject, "\n".join(lines), kind="digest")
+    return send_counted(db, confirmed_alert_email(profile), subject, "\n".join(lines), kind="digest")

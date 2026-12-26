@@ -358,6 +358,9 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
     if base_doc is None:
         raise HTTPException(status_code=409, detail="Make your CV in the My CV tab first.")
     base = CVData.model_validate_json(base_doc.data)
+    # Checked before the job text is fetched, so a full list costs no fetch.
+    if db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="tailored").count() >= MAX_TAILORED:
+        raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
 
     job = None
     if body.job_id is not None:
@@ -375,8 +378,6 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
 
     job_like = SimpleNamespace(title=job.title if job else "", description=text, location=job.location if job else "")
     before = compute_match(_scored_as(profile, base), job_like)
-    if db.query(models.CVDocument).filter_by(profile_id=profile.id, kind="tailored").count() >= MAX_TAILORED:
-        raise HTTPException(status_code=409, detail=f"You have {MAX_TAILORED} tailored CVs. Delete one first.")
 
     result = None
     reason = ""
