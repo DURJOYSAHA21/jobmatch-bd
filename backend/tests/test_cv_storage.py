@@ -175,3 +175,31 @@ def test_replacing_your_own_cv_does_not_count_the_old_one(client, alice, monkeyp
     upload(client, alice)
     monkeypatch.setattr(profile_router, "MAX_TOTAL_CV_MB", len(CV) * 1.5 / 1024 / 1024)
     assert upload(client, alice).status_code == 200
+
+
+def test_upload_fills_an_empty_name_and_location_from_the_cv(client, db):
+    from test_cv_import import pdf_bytes
+
+    p = make_profile(client, name="", location="")
+    cv = pdf_bytes(["Rahim Ahmed", "rahim@example.com | Dhaka, Bangladesh", "Skills", "Python, Django"])
+    res = upload(client, p, data=cv)
+    assert res.status_code == 200
+    assert res.json()["name_guess"] == "Rahim Ahmed" and res.json()["location_guess"] == "Dhaka, Bangladesh"
+    row = db.get(models.Profile, p["id"])
+    db.refresh(row)
+    assert (row.name, row.location) == ("Rahim Ahmed", "Dhaka, Bangladesh")
+
+
+def test_upload_keeps_what_the_profile_already_says(client, db):
+    from test_cv_import import pdf_bytes
+
+    p = make_profile(client, name="Asha", location="Chattogram")
+    upload(client, p, data=pdf_bytes(["Rahim Ahmed", "rahim@example.com | Dhaka, Bangladesh"]))
+    row = db.get(models.Profile, p["id"])
+    db.refresh(row)
+    assert (row.name, row.location) == ("Asha", "Chattogram")
+
+
+@pytest.mark.parametrize("first_line", ["CURRICULUM VITAE", "Resume", "Software engineer with 3 years of Python and Django"])
+def test_a_title_or_sentence_is_not_taken_as_the_name(first_line):
+    assert profile_router._contact_guesses(f"{first_line}\nme@example.com | Dhaka, Bangladesh")[0] == ""

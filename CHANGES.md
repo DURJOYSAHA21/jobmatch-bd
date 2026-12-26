@@ -946,3 +946,66 @@ matching), so the dump stayed.
 ### Learned
 
 - An import that only runs once can't recover from a bad first import; every import path needs a way back in.
+
+
+## Step 23: Review fixes: confirmed alert emails, quieter account emails, CV contact details, phone layout (2026-12-26)
+
+### Why
+
+A review of the code and the live site found these, each now covered by a test that fails on the old code:
+
+- **Alert and reminder emails went to any address typed in the profile.** One account could send our digests,
+  with its own text in them (profile name, application notes), to a stranger.
+- **Forgot-password and resend answered later for real accounts**, because the email was sent before the answer.
+  The delay showed which addresses have an account.
+- **CV upload stalled the server:** an `async` route ran pdfplumber and spaCy in the event loop, so every other
+  request waited while a PDF was read.
+- **Job links:** a malformed link (`:99999`, `http://[::1/`) gave a 500; a slow server could hold a fetch for a long
+  time (the 5 s limit is per read); robots.txt was read whole before its size check; and the tailored-CV limit was
+  checked after the link was fetched.
+- **Profile fields had no length limits.** A 5,000-character name was accepted, then broke `/cv/{id}/blank`; on
+  Postgres a value longer than its column is a 500.
+- **Matching read the profile's skills again for every job**, and the application list made one query per entry.
+- **The uploaded CV's name and city were ignored**, so a new account stayed "Your Profile" and the location signal
+  had nothing to compare.
+- **Landing page scrolled sideways on phones:** the blurred background circles are 384 px wide.
+- **Accessibility:** the CV drop zone couldn't be opened from the keyboard, the profile panel had no dialog role,
+  no Escape and an unlabeled close button, and error messages weren't announced.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `backend/app/accounts.py` | `confirmed_alert_email()`: the alert email only if it is the confirmed sign-in email or the Google email |
+| `backend/app/notifications/alerts.py`, `reminders.py` | Send only to `confirmed_alert_email()`; skip profiles without one |
+| `backend/app/routers/account.py` | Sign-up, resend and forgot-password emails go out in `BackgroundTasks` (own session), after the answer |
+| `backend/app/routers/profile.py` | `upload_cv` is a plain `def`; education cut to the column size; an empty name and location are filled from the CV's contact block (`cvparse` header; a name must look like one); the answer carries `name_guess`, `location_guess` |
+| `backend/app/schemas.py` | `ProfileCreate` has length limits matching the columns; `ProfileOut` stays unlimited (`ProfileBase`) so older long rows still load |
+| `backend/app/jobtext.py` | Malformed links raise `JobTextError`; 15 s deadline for the whole fetch; robots.txt streamed with a 512 KB cap |
+| `backend/app/routers/cv.py` | The tailored-CV limit is checked before the job link is fetched |
+| `backend/app/nlp/matcher.py` | `_profile_skills()` cached per profile text |
+| `backend/app/routers/shortlist.py` | `joinedload(Shortlist.job)` |
+| `frontend/src/components/LandingPage.jsx` | Hero `overflow-hidden`; drop zone is a keyboard button; errors `role="alert"`; shows the name and location found |
+| `frontend/src/App.jsx` | Profile panel: `role="dialog"`, Escape and a click beside it close it on every screen size, labeled close button, `aria-current` on tabs |
+| `frontend/src/components/AccountPanel.jsx`, `ProfileForm.jsx`, `LandingSections.jsx` | Input labels, `maxLength` matching the server, alert email hint, `dt` before `dd` |
+| `backend/tests/*` | Tests for each fix; `make_profile(account_email=...)` |
+
+### Tested
+
+- `python -m pytest`: 458 passed; `npm test` 42 passed; `npm run build` works.
+- With the new code removed (tests kept), the new tests fail.
+- Locally against the API: sign-up, the emailed link, CV upload (name and city filled), matches.
+
+### Not changed (worth a decision)
+
+- **Client IP behind Render:** the Dockerfile trusts every `X-Forwarded-For` hop (`--forwarded-allow-ips '*'`), so
+  the leftmost, client-written entry is used for the per-IP limits. Which hop is the real client depends on Render's
+  proxy chain; check the header on Render before choosing it, or a wrong pick limits many users as one.
+- **Repeated sign-ups for one unconfirmed address** each send an email (bounded by the per-IP limit). Refusing them
+  would let someone block the real owner's sign-up; a per-address daily count needs a new column.
+- **`POST /jobs/seed` is public** on purpose (the "load sample data" button); it only works on an empty job table.
+
+### Learned
+
+- An address a user types is a claim, like an unconfirmed sign-up: only send mail to one the account proved.
+- Anything that waits on the mail server inside the request leaks timing; answer first, send after.

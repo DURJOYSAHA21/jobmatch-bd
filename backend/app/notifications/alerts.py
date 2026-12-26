@@ -9,6 +9,7 @@ import logging
 from sqlalchemy.orm import Session
 
 from app import models
+from app.accounts import confirmed_alert_email
 from app.config import MATCH_EMAIL_THRESHOLD
 from app.deadlines import is_expired
 from app.job_filters import JobFilters, job_passes
@@ -38,6 +39,8 @@ def notify_profiles_of_new_jobs(db: Session, new_jobs: list[models.Job]) -> dict
 
     emails_sent = 0
     for profile in profiles:
+        if not confirmed_alert_email(profile):
+            continue
         # The profile's saved filters decide which jobs the email lists.
         filters = JobFilters.from_stored(profile.job_filters)
         threshold = max(MATCH_EMAIL_THRESHOLD, filters.min_score or 0)
@@ -103,4 +106,4 @@ def _send_match_digest(db: Session, profile: models.Profile, matches: list) -> b
         f"JobMatch BD: {len(matches)} new matching job"
         f"{'' if len(matches) == 1 else 's'}"
     )
-    return send_counted(db, profile.email, subject, "\n".join(lines), kind="digest")
+    return send_counted(db, confirmed_alert_email(profile), subject, "\n".join(lines), kind="digest")

@@ -131,3 +131,44 @@ def test_an_unexpected_api_answer_is_a_readable_error(net):
     routes["https://boards-api.greenhouse.io/v1/boards/acme/jobs/1"] = httpx.Response(200, json=["not", "a", "job"])
     with pytest.raises(jobtext.JobTextError):
         jobtext.fetch_job_text("https://boards.greenhouse.io/acme/jobs/1")
+
+
+@pytest.mark.parametrize("url", ["https://example.com:99999/job", "https://example.com:abc/job", "http://[::1/job"])
+def test_a_malformed_link_is_a_message_not_a_crash(net, url):
+    with pytest.raises(jobtext.JobTextError):
+        jobtext.fetch_job_text(url)
+
+
+def test_a_huge_robots_txt_counts_as_no(net, monkeypatch):
+    _, routes, seen = net
+    monkeypatch.setattr(jobtext, "MAX_ROBOTS_BYTES", 100)
+    routes["https://example.com/robots.txt"] = httpx.Response(200, text="# " + "x" * 500)
+    routes["https://example.com/job"] = httpx.Response(200, text="<p>Python</p>")
+    with pytest.raises(jobtext.JobTextError):
+        jobtext.fetch_job_text("https://example.com/job")
+    assert "https://example.com/job" not in seen
+
+
+def test_a_slow_page_stops_at_the_deadline(net, monkeypatch):
+    _, routes, _ = net
+    clock = iter(range(0, 10_000, 100))  # every look at the clock is 100 s later
+    monkeypatch.setattr(jobtext.time, "monotonic", lambda: next(clock))
+    routes["https://example.com/job"] = httpx.Response(200, content=b"<p>" + b"y" * 10 + b"</p>")
+    with pytest.raises(jobtext.JobTextError):
+        jobtext.fetch_job_text("https://example.com/job")
+
+
+def test_tailoring_checks_the_cv_limit_before_fetching_the_link(seeded_client, monkeypatch):
+    from app.routers import cv as cv_router
+    from conftest import make_profile
+
+    p = make_profile(seeded_client)
+    headers = {"X-Profile-Token": p["access_token"]}
+    from test_cvdoc import sample
+
+    assert seeded_client.post(f"/cv/{p['id']}/documents", json={"data": sample()}, headers=headers).status_code in (200, 201)
+    monkeypatch.setattr(cv_router, "MAX_TAILORED", 0)
+    fetched = []
+    monkeypatch.setattr(jobtext, "fetch_job_text", lambda url: fetched.append(url) or "Python")
+    res = seeded_client.post(f"/cv/{p['id']}/tailor", json={"url": "https://example.com/job"}, headers=headers)
+    assert res.status_code == 409 and fetched == []

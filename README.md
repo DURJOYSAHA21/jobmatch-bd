@@ -49,8 +49,9 @@ Oracle Cloud Always Free VM. See [DEPLOY.md](DEPLOY.md).
   before and the day of a next step, and 14 days after applying with no update
 - **Market insights:** most wanted skills (marked when they're on your
   profile), cities, remote vs office, job types and experience asked for
-- **Email alerts (optional):** when new jobs arrive, profiles with an email
-  address get a digest of jobs scoring at least 50
+- **Email alerts (optional):** when new jobs arrive, profiles with an alert
+  email get a digest of jobs scoring at least 50. Mail only goes to an address
+  the account has confirmed (the sign-in email or the Google account's)
 - **Sign in with Google (optional):** your profile and shortlist are saved to
   your Google account, so they're there on any device and survive clearing
   browser data

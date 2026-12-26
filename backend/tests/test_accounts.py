@@ -314,3 +314,28 @@ def test_daily_maintenance_runs_the_cleanup(client, monkeypatch):
     with SessionLocal() as session:
         asyncio.run(manager.daily_maintenance(session))
     assert called == [1]
+
+
+
+def test_reset_email_is_sent_after_the_answer(client, db, monkeypatch):
+    # Waiting for the mail server before answering would make a real account
+    # answer more slowly than an unknown address, which tells them apart.
+    from fastapi import BackgroundTasks
+    from starlette.requests import Request
+
+    from app.notifications import outbox
+    from app.routers import account
+    from app.schemas import EmailIn
+    from conftest import make_profile
+
+    sent = []
+    monkeypatch.setattr(outbox, "send_email", lambda to, subject, body: sent.append(to) or True)
+    make_profile(client, account_email="known@example.com")
+    request = Request({"type": "http", "client": ("203.0.113.9", 1), "headers": []})
+    background = BackgroundTasks()
+    assert account.forgot_password(EmailIn(email="known@example.com"), request, background, db) == {"status": "ok"}
+    assert sent == [] and len(background.tasks) == 1  # nothing sent before the answer
+    import asyncio
+
+    asyncio.run(background())
+    assert sent == ["known@example.com"]

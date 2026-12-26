@@ -146,6 +146,24 @@ export default function LandingPage({
               </div>
             )}
 
+            {/* Name and city from the CV's contact block (saved only if the profile had none) */}
+            {(parsedResult.name_guess || parsedResult.location_guess) && (
+              <div className="grid grid-cols-2 gap-4">
+                {parsedResult.name_guess && (
+                  <div>
+                    <p className="text-xs font-medium text-muted mb-1">Name</p>
+                    <p className="text-sm text-ink">{parsedResult.name_guess}</p>
+                  </div>
+                )}
+                {parsedResult.location_guess && (
+                  <div>
+                    <p className="text-xs font-medium text-muted mb-1">Location</p>
+                    <p className="text-sm text-ink">{parsedResult.location_guess}</p>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Education guess */}
             {parsedResult.education_guess && (
               <div>
@@ -240,7 +258,8 @@ export default function LandingPage({
       )}
 
       {/* Hero */}
-      <main className="flex-1 flex flex-col items-center justify-center px-6 py-12 hero-grid relative">
+      {/* overflow-hidden: the blurred orbs are wider than a phone screen and made the page scroll sideways. */}
+      <main className="flex-1 flex flex-col items-center justify-center px-6 py-12 hero-grid relative overflow-hidden">
         {/* Background gradient orbs */}
         <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-amber/5 rounded-full blur-[120px] pointer-events-none"></div>
         <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-teal/5 rounded-full blur-[100px] pointer-events-none"></div>
@@ -284,7 +303,17 @@ export default function LandingPage({
               dragging ? "dragging" : ""
             }`}
             style={{ animationDelay: "100ms" }}
+            role="button"
+            tabIndex={0}
+            aria-label="Upload your CV (PDF, up to 2 MB)"
             onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => {
+              // A div isn't a button: without this, keyboard users couldn't open the file picker.
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
             onDragOver={(e) => {
               e.preventDefault();
               setDragging(true);
@@ -314,7 +343,7 @@ export default function LandingPage({
             </p>
 
             {error && (
-              <p className="text-sm text-coral mt-3 animate-fade-in">
+              <p role="alert" className="text-sm text-coral mt-3 animate-fade-in">
                 {error}
               </p>
             )}

@@ -72,3 +72,13 @@ def test_health_says_whether_an_admin_key_is_set_but_never_the_key(client, monke
     body = client.get("/").json()
     assert body["admin_key"] == {"set": True, "length": 14, "spaces_around": True}
     assert "secret-value" not in str(body)
+
+
+def test_profile_fields_have_length_limits(client):
+    # Longer than the column: Postgres would refuse it with a 500, and a huge
+    # text makes every match slower.
+    p = make_profile(client)
+    res = client.put(f"/profile/{p['id']}", json={"name": "x" * 201}, headers=auth(p))
+    assert res.status_code == 422
+    res = client.put(f"/profile/{p['id']}", json={"name": "Asha", "experience": "y" * 10_000}, headers=auth(p))
+    assert res.status_code == 200

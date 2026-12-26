@@ -42,9 +42,10 @@ export default function LandingSections() {
           <dl className="grid grid-cols-3 gap-4 text-center">
             {[["Open jobs", stats.open_jobs], ["Added this week", stats.added_last_7_days], ["Companies", stats.companies]].map(
               ([label, value]) => (
-                <div key={label} className={card}>
-                  <dd className="text-2xl font-bold text-ink">{value.toLocaleString()}</dd>
+                // dt first, as a definition list needs; flex-col-reverse keeps the number on top.
+                <div key={label} className={`${card} flex flex-col-reverse`}>
                   <dt className="text-xs text-muted mt-1">{label}</dt>
+                  <dd className="text-2xl font-bold text-ink">{value.toLocaleString()}</dd>
                 </div>
               ),
             )}

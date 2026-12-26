@@ -184,3 +184,16 @@ def test_reminders_still_go_when_a_fetch_finds_no_jobs(client, db, monkeypatch):
     result = asyncio.run(manager.fetch_and_store(db, source="jsearch"))
     assert calls == [1]
     assert result["reminders"] == {"reminder_emails": 0}
+
+
+
+def test_reminders_skip_an_alert_email_the_account_never_confirmed(client, db, job_id, monkeypatch):
+    # Anyone can type any address into the profile, and reminders carry the
+    # profile's own text (name, notes): they must not reach a stranger's inbox.
+    sent = []
+    monkeypatch.setattr(outbox, "send_email", lambda to, subject, body: sent.append(to) or True)
+    profile = make_profile(client, email="stranger@other.example", account_email="me@example.com")
+    e = track(client, profile, job_id, "applied")
+    client.patch(f"/shortlist/entry/{e['id']}", json={"next_step_date": TODAY.isoformat()}, headers=auth(profile))
+    assert reminders.send_application_reminders(db, today=TODAY) == {"reminder_emails": 0}
+    assert sent == []

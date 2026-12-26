@@ -13,6 +13,7 @@ Read a job description from a URL for tailoring (design doc §7.3).
 import html
 import ipaddress
 import socket
+import time
 from urllib.parse import parse_qs, urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
@@ -32,7 +33,9 @@ BLOCKED = (
 MAX_BYTES = 2 * 1024 * 1024
 MAX_REDIRECTS = 3
 MAX_CHARS = 20_000
-TIMEOUT = 5
+TIMEOUT = 5  # per network read
+DEADLINE = 15  # seconds for the whole fetch: a server sending one byte every few seconds can't hold a thread
+MAX_ROBOTS_BYTES = 512 * 1024
 
 _transport: httpx.BaseTransport | None = None  # tests put an httpx.MockTransport here
 
@@ -43,12 +46,16 @@ class JobTextError(Exception):
 
 def _host_allowed(url: str) -> str:
     """Return the host if the URL may be requested at all, else raise."""
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
+    try:
+        parts = urlsplit(url)
+        hostname, port = parts.hostname, parts.port  # .port raises ValueError for ":99999" or ":abc"
+    except ValueError as exc:  # also "http://[::1/": a 400 with a message, not a 500
+        raise JobTextError("That link doesn't look right. Check it, or paste the job description.") from exc
+    if parts.scheme not in ("http", "https") or not hostname:
         raise JobTextError("Use an http or https link, or paste the job description.")
-    if parts.port not in (None, 80, 443):
+    if port not in (None, 80, 443):
         raise JobTextError(FAILED_MESSAGE)
-    host = parts.hostname.lower().rstrip(".")
+    host = hostname.lower().rstrip(".")
     if any(host == d or host.endswith("." + d) for d in BLOCKED):
         raise JobTextError(PASTE_MESSAGE)
     try:
@@ -68,19 +75,18 @@ def _host_allowed(url: str) -> str:
 
 def _get(url: str, robots: bool = True) -> httpx.Response:
     """GET with the SSRF checks, robots.txt (for non-API sites) and limits. Body read into .content."""
+    deadline = time.monotonic() + DEADLINE
     with httpx.Client(transport=_transport, timeout=TIMEOUT, follow_redirects=False,
                       headers={"User-Agent": USER_AGENT}) as client:
         for _ in range(MAX_REDIRECTS + 1):
             _host_allowed(url)
-            if robots and not _robots_allow(client, url):
+            if robots and not _robots_allow(client, url, deadline):
                 raise JobTextError(PASTE_MESSAGE)
             try:
                 with client.stream("GET", url) as res:
-                    body = b""
-                    for chunk in res.iter_bytes():
-                        body += chunk
-                        if len(body) > MAX_BYTES:
-                            raise JobTextError("That page is too large. Paste the job description instead.")
+                    body = _read_capped(res, MAX_BYTES, deadline)
+                    if body is None:
+                        raise JobTextError("That page is too large. Paste the job description instead.")
             except httpx.HTTPError as exc:
                 raise JobTextError(FAILED_MESSAGE) from exc
             if res.is_redirect:
@@ -93,19 +99,36 @@ def _get(url: str, robots: bool = True) -> httpx.Response:
     raise JobTextError(FAILED_MESSAGE)
 
 
-def _robots_allow(client: httpx.Client, url: str) -> bool:
+def _read_capped(res: httpx.Response, max_bytes: int, deadline: float) -> bytes | None:
+    """The body, or None if it is over max_bytes. Stops at the fetch's deadline."""
+    chunks, size = [], 0
+    for chunk in res.iter_bytes():
+        size += len(chunk)
+        if size > max_bytes:
+            return None
+        chunks.append(chunk)
+        if time.monotonic() > deadline:
+            raise JobTextError(FAILED_MESSAGE)
+    return b"".join(chunks)
+
+
+def _robots_allow(client: httpx.Client, url: str, deadline: float) -> bool:
     parts = urlsplit(url)
     robots_url = f"{parts.scheme}://{parts.netloc}/robots.txt"
     try:
-        res = client.get(robots_url)
+        # Streamed with a cap: a huge robots.txt is never read whole into memory.
+        with client.stream("GET", robots_url) as res:
+            if res.status_code in (404, 410):
+                return True  # no robots.txt: no rules
+            if res.status_code != 200:
+                return False
+            body = _read_capped(res, MAX_ROBOTS_BYTES, deadline)
     except httpx.HTTPError:
         return False
-    if res.status_code in (404, 410):
-        return True  # no robots.txt: no rules
-    if res.status_code != 200 or len(res.content) > 512 * 1024:
+    if body is None:
         return False
     parser = RobotFileParser()
-    parser.parse(res.text.splitlines())
+    parser.parse(body.decode(res.encoding or "utf-8", errors="replace").splitlines())
     return parser.can_fetch(USER_AGENT, url)
 
 

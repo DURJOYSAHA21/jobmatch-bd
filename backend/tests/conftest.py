@@ -88,6 +88,9 @@ def make_profile(client, **fields):
         "location": "Dhaka",
     }
     body.update(fields)
+    # The account's confirmed sign-in email. Alerts only go to a confirmed
+    # address, so by default it is the alert email itself.
+    account_email = body.pop("account_email", None)
     # A verified account with one signed-in browser, built directly: going
     # through sign-up and the emailed link in every test would be slow.
     from datetime import datetime
@@ -100,7 +103,7 @@ def make_profile(client, **fields):
     with SessionLocal() as session:
         profile = models.Profile(
             **body,
-            account_email=f"student{_accounts_made}@example.com",
+            account_email=account_email or body.get("email") or f"student{_accounts_made}@example.com",
             email_verified_at=datetime.utcnow(),
         )
         session.add(profile)

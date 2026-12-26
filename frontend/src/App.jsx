@@ -29,6 +29,15 @@ export default function App() {
     setTab("cv");
   };
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Escape closes the profile panel, as it does any dialog.
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
   // True right after a Google sign-in created a new, empty profile: show the
   // CV upload / form before the dashboard.
   const [onboarding, setOnboarding] = useState(false);
@@ -221,6 +230,7 @@ export default function App() {
                 key={t.key}
                 type="button"
                 onClick={() => setTab(t.key)}
+                aria-current={tab === t.key ? "page" : undefined}
                 className={`text-sm px-3 py-1.5 rounded-card transition-colors flex items-center gap-1.5 ${
                   tab === t.key
                     ? "bg-surface2 text-ink"
@@ -240,6 +250,8 @@ export default function App() {
           <button
             type="button"
             onClick={() => setSidebarOpen((v) => !v)}
+            aria-expanded={sidebarOpen}
+            aria-controls="profile-panel"
             className="flex items-center gap-2 text-sm text-muted hover:text-ink transition-colors py-1.5 px-3 rounded-card border border-line hover:border-ink"
           >
             <span className="w-5 h-5 rounded-full bg-amber/20 border border-amber/30 flex items-center justify-center text-[10px] font-bold text-amber">
@@ -271,6 +283,7 @@ export default function App() {
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
+            aria-current={tab === t.key ? "page" : undefined}
             className={`flex-1 text-[13px] py-2.5 text-center whitespace-nowrap transition-colors border-b-2 ${
               tab === t.key
                 ? "border-amber text-ink"
@@ -288,16 +301,26 @@ export default function App() {
         {/* Sidebar overlay (profile panel) */}
         {sidebarOpen && (
           <>
+            {/* On every screen size: a click beside the panel closes it. */}
             <div
-              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 sm:hidden print:hidden"
+              className="fixed inset-0 bg-ink/30 dark:bg-black/40 z-30 print:hidden"
               onClick={() => setSidebarOpen(false)}
+              aria-hidden="true"
             ></div>
-            <aside className="print:hidden fixed right-0 top-0 h-full w-80 bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in">
+            <aside
+              id="profile-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="profile-panel-title"
+              className="print:hidden fixed right-0 top-0 h-full w-80 max-w-full bg-surface border-l border-line z-40 p-6 overflow-y-auto animate-slide-down sm:animate-fade-in"
+            >
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-sm font-semibold text-ink">Your Profile</h2>
+                <h2 id="profile-panel-title" className="text-sm font-semibold text-ink">Your Profile</h2>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
+                  aria-label="Close profile panel"
+                  autoFocus
                   className="text-muted hover:text-ink text-lg leading-none"
                 >
                   ×

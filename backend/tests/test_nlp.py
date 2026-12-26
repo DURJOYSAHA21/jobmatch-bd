@@ -122,3 +122,22 @@ def test_it_degree_matches_computer_science_posting():
 def test_degree_ending_in_punctuation_still_matches():
     j = job(description="Requires a B.Sc. in a related field")
     assert score_education(profile(education="B.Sc."), j) == 100.0
+
+
+def test_profile_skills_are_read_once_for_all_jobs(monkeypatch):
+    # /match scores every open job against one profile; spaCy over the profile
+    # text per job was most of the cost.
+    from types import SimpleNamespace
+
+    from app.nlp import matcher
+
+    matcher._profile_skills.cache_clear()
+    calls = []
+    real = matcher.extract_skills
+    monkeypatch.setattr(matcher, "extract_skills", lambda text: calls.append(text) or real(text))
+    profile = SimpleNamespace(skills="Python, Django", education="BSc CSE", interests="", experience="unique text 8431",
+                              location="Dhaka")
+    jobs = [SimpleNamespace(title=f"Job {i}", description=f"Python developer {i}", location="Dhaka") for i in range(5)]
+    for job in jobs:
+        matcher.compute_match(profile, job)
+    assert sum("unique text 8431" in c for c in calls) == 1

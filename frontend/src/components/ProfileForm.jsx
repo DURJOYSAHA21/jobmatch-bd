@@ -3,35 +3,40 @@ import { useRef, useState } from "react";
 import { api } from "../api";
 
 const FIELDS = [
-  { key: "name", label: "Name", type: "input", placeholder: "Your name" },
+  { key: "name", label: "Name", type: "input", placeholder: "Your name", maxLength: 200 },
   {
     key: "email",
     label: "Email (for match alerts)",
     type: "input",
     inputType: "email",
     placeholder: "you@example.com",
-    hint: "When new jobs match your profile, we'll email you here.",
+    maxLength: 255,
+    // The server only emails an address the account has confirmed (sign-in email or Google).
+    hint: "Use the email you sign in with: we only send alerts to an address you've confirmed.",
   },
-  { key: "education", label: "Education", type: "input", placeholder: "e.g. CSE, BSc in Computer Science" },
+  { key: "education", label: "Education", type: "input", placeholder: "e.g. CSE, BSc in Computer Science", maxLength: 200 },
   {
     key: "skills",
     label: "Skills",
     type: "textarea",
     placeholder: "Python, C#, ASP.NET Core, SQL, Machine Learning",
+    maxLength: 5000,
   },
   {
     key: "interests",
     label: "Interests",
     type: "textarea",
     placeholder: "AI, NLP, Backend Development",
+    maxLength: 2000,
   },
   {
     key: "experience",
     label: "Experience",
     type: "textarea",
     placeholder: "ML research, .NET projects, 2 years backend development",
+    maxLength: 10000,
   },
-  { key: "location", label: "Location", type: "input", placeholder: "Dhaka" },
+  { key: "location", label: "Location", type: "input", placeholder: "Dhaka", maxLength: 200 },
 ];
 
 export default function ProfileForm({ profile, onSaved }) {
@@ -134,7 +139,7 @@ export default function ProfileForm({ profile, onSaved }) {
       </div>
 
       {/* Manual form fields */}
-      {FIELDS.map(({ key, label, type, placeholder, inputType, hint }) => (
+      {FIELDS.map(({ key, label, type, placeholder, inputType, hint, maxLength }) => (
         <label key={key} className="flex flex-col gap-1.5">
           <span className="text-xs font-medium text-muted">{label}</span>
           {type === "textarea" ? (
@@ -142,6 +147,7 @@ export default function ProfileForm({ profile, onSaved }) {
               value={form[key] ?? ""}
               onChange={(e) => update(key, e.target.value)}
               placeholder={placeholder}
+              maxLength={maxLength}
               rows={2}
               className="text-sm resize-none w-full"
             />
@@ -151,6 +157,7 @@ export default function ProfileForm({ profile, onSaved }) {
               value={form[key] ?? ""}
               onChange={(e) => update(key, e.target.value)}
               placeholder={placeholder}
+              maxLength={maxLength}
               className="text-sm w-full"
             />
           )}

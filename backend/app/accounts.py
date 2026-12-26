@@ -29,6 +29,24 @@ def valid_email(email: str) -> bool:
     return len(email) <= 254 and bool(_EMAIL.match(email))
 
 
+def confirmed_alert_email(profile) -> str:
+    """
+    The profile's alert address, but only if the account has proved it owns it:
+    the confirmed sign-in email, or the Google account's (Google checks it).
+    Anyone can type any address into the profile, and digests carry text the
+    profile chose (its name, application notes), so an unconfirmed address
+    would let one account send mail from us to a stranger.
+    """
+    wanted = normalize_email(profile.email or "")
+    if not wanted:
+        return ""
+    confirmed = {normalize_email(profile.google_email or "")}
+    if profile.email_verified_at is not None:
+        confirmed.add(normalize_email(profile.account_email or ""))
+    confirmed.discard("")
+    return wanted if wanted in confirmed else ""
+
+
 def new_email_token(db: Session, profile: models.Profile, purpose: str) -> str:
     """Create a link token (replacing older ones of the same purpose); caller commits."""
     db.query(models.EmailToken).filter_by(profile_id=profile.id, purpose=purpose).delete()
