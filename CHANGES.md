@@ -1161,3 +1161,21 @@ Checked live with step 27 deployed: AI tailoring works and its change notes are 
 ### Tested
 
 - `python -m pytest`: 494 passed; `npm test`: 47 passed; `npm run build` works.
+
+## Step 29: Split view and a cleaner look (2026-12-26)
+
+Durjoy asked for a better design and left the choice to me. On a computer the job list used a narrow strip
+of the screen, icons were emoji (different on every device), the match score was small and each job had five
+buttons that looked equally important.
+
+| File | Change |
+|---|---|
+| `frontend/src/components/JobRow.jsx` | `SplitView`: on screens 1024 px and wider, the list view shows the jobs on the left and the chosen job in full on the right, which stays in view while the list scrolls. Phones keep the list that opens under each row |
+| `frontend/src/components/JobFeed.jsx`, `BrowseJobs.jsx` | Matches and All Jobs use the split view; cards sit two to a row on wide screens. Matches opens with three tiles: the best match, matches posted this week and applications to follow up (a tap opens Applications) |
+| `frontend/src/components/Icon.jsx` | Line icons drawn in the text colour, in place of emoji in the tabs, job facts, buttons, theme switch and empty states |
+| `frontend/src/components/JobBits.jsx` | `JobActions`, shared by Matches and All Jobs: Apply filled, "Tailor my CV" in the accent colour, the tracking buttons quiet. Company badges take a colour from the name (`jobmeta.companyHue`); the score in list rows is larger |
+| `frontend/src/components/ViewToggle.jsx`, `App.jsx` | The list (split) view is the default for new visitors; Matches and All Jobs get a wider page |
+
+### Tested
+
+- `npm test`: 49 passed (company colour and the Matches summary); `npm run build` works.

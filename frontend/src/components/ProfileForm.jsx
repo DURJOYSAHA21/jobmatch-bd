@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { api } from "../api";
+import Icon from "./Icon";
 
 const FIELDS = [
   { key: "name", label: "Name", type: "input", placeholder: "Your name", maxLength: 200 },
@@ -98,7 +99,7 @@ export default function ProfileForm({ profile, onSaved }) {
       {/* CV upload section — always visible */}
       <div className="border border-line rounded-card p-4 flex flex-col gap-2 bg-surface2/30">
         <div className="flex items-center gap-2 mb-1">
-          <span className="text-base">📄</span>
+          <Icon name="file" className="w-4 h-4 text-muted" />
           <span className="text-xs font-semibold text-ink">
             {profile?.cv ? "Replace your CV (PDF)" : "Upload CV (PDF)"}
           </span>

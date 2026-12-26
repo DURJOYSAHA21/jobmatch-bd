@@ -65,3 +65,23 @@ test("a long remote country list is shown as a count", () => {
   assert.equal(shortLocation(""), "");
   assert.equal(shortLocation("BD"), "Bangladesh");
 });
+
+test("each company keeps one badge colour", async () => {
+  const { companyHue } = await import("./jobmeta.js");
+  assert.equal(companyHue("Banglalink"), companyHue(" banglalink "));
+  assert.ok(Number.isInteger(companyHue("")));
+  const hues = new Set(["Banglalink", "Inforisen", "Bashundhara Group", "BRAC Bank PLC", "Nagad Limited"].map(companyHue));
+  assert.ok(hues.size >= 3);
+});
+
+test("the Matches summary counts the best match, this week's posts and applications to act on", async () => {
+  const { feedSummary } = await import("./jobmeta.js");
+  const match = (score, created_at) => ({ overall_score: score, job: { created_at } });
+  const matches = [match(80, "2026-11-25T10:00:00"), match(88, "2026-11-10T10:00:00"), match(70, null)];
+  const entries = [{ id: 1, due: true }, { id: 2, due: false }];
+  const summary = feedSummary(matches, entries, (e) => e.due, NOW);
+  assert.equal(summary.best.overall_score, 88);
+  assert.equal(summary.fresh, 1);
+  assert.equal(summary.toDo, 1);
+  assert.equal(feedSummary([], [], () => true, NOW).best, null);
+});

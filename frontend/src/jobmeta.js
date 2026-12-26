@@ -66,3 +66,28 @@ export function shortLocation(location) {
   const places = list[2].replace(/\)$/, "").split(",").filter((p) => p.trim());
   return places.length > 3 ? `${list[1].trim()} (${places.length} countries)` : text;
 }
+
+/** A stable hue (0–359) for a company's badge, so each employer keeps its colour. */
+export function companyHue(company) {
+  const text = (company || "").trim().toLowerCase();
+  let hash = 0;
+  for (const ch of text) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return HUES[hash % HUES.length];
+}
+// Blue, teal, green, amber, orange, rose, violet, indigo: apart enough to tell side by side.
+const HUES = [212, 174, 142, 38, 22, 346, 268, 232];
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * The strip above Matches: the best match, matches posted in the last 7 days, and tracked
+ * applications with something to do (`needsAction(entry)` says which).
+ */
+export function feedSummary(matches, entries, needsAction, now = new Date()) {
+  const best = matches.reduce((top, m) => (!top || m.overall_score > top.overall_score ? m : top), null);
+  const fresh = matches.filter((m) => {
+    const posted = Date.parse(`${(m.job.created_at || "").replace(/Z$/, "")}Z`);
+    return !Number.isNaN(posted) && now - posted <= WEEK_MS;
+  }).length;
+  return { best, fresh, toDo: entries.filter(needsAction).length };
+}
