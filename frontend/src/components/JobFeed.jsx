@@ -1,18 +1,23 @@
 import { useEffect, useState } from "react";
 
 import { api } from "../api";
-import { activeCount, savedFilters } from "../filters";
+import { todayInDhaka } from "../deadline";
+import { activeCount, applicationHint, savedFilters } from "../filters";
+import { feedSummary } from "../jobmeta";
 import FilterBar from "./FilterBar";
+import Icon from "./Icon";
 import JobCard from "./JobCard";
-import JobRow, { JobList } from "./JobRow";
+import JobRow, { JobList, SplitView, useWide } from "./JobRow";
 import ViewToggle, { useJobView } from "./ViewToggle";
 
-export default function JobFeed({ profile, onProfileChange, onTailor }) {
+export default function JobFeed({ profile, onProfileChange, onTailor, onOpenApplications }) {
   const profileId = profile.id;
   const [filters, setFilters] = useState(() => savedFilters(profile));
   const [saveState, setSaveState] = useState(null);
   const [matches, setMatches] = useState(null);
   const [shortlistMap, setShortlistMap] = useState({});
+  const [entries, setEntries] = useState([]);
+  const wide = useWide();
   const [error, setError] = useState(null);
   const [seeding, setSeeding] = useState(false);
   const [view, setView] = useJobView();
@@ -25,6 +30,7 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
         api.getShortlist(profileId),
       ]);
       setMatches(matchData);
+      setEntries(shortlistData);
       const map = {};
       shortlistData.forEach((entry) => {
         map[entry.job.id] = entry.status;
@@ -95,8 +101,8 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
   if (/^No (open )?jobs in the database/.test(error || "")) {
     return (
       <div className="border border-line rounded-card p-10 text-center flex flex-col items-center gap-5 animate-scale-in">
-        <div className="w-14 h-14 rounded-2xl bg-surface2 flex items-center justify-center text-2xl">
-          📋
+        <div className="w-14 h-14 rounded-2xl bg-surface2 flex items-center justify-center text-muted">
+          <Icon name="list" className="w-6 h-6" />
         </div>
         <div>
           <p className="text-sm font-semibold text-ink mb-1">
@@ -146,8 +152,8 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
   if (matches.length === 0 && activeCount(filters) === 0) {
     return (
       <div className="text-center py-16 animate-fade-in">
-        <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-surface2 flex items-center justify-center text-2xl">
-          🔍
+        <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-surface2 flex items-center justify-center text-muted">
+          <Icon name="target" className="w-6 h-6" />
         </div>
         <p className="text-sm font-semibold text-ink mb-1">No matches found</p>
         <p className="text-sm text-muted max-w-sm mx-auto">
@@ -161,6 +167,20 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
   const shortlistedCount = Object.values(shortlistMap).filter(
     (s) => s === "shortlisted"
   ).length;
+  const today = todayInDhaka();
+  const summary = feedSummary(matches, entries, (e) => {
+    const hint = applicationHint(e, today);
+    return hint && hint.tone !== "normal";
+  });
+  const card = (match, extra = {}) => (
+    <JobCard
+      match={match}
+      onShortlist={handleShortlist}
+      shortlistStatus={shortlistMap[match.job.id]}
+      onTailor={onTailor}
+      {...extra}
+    />
+  );
 
   return (
     <div className="animate-fade-in">
@@ -184,6 +204,8 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
         </div>
       </div>
 
+      {matches.length > 0 && <Summary summary={summary} onOpenApplications={onOpenApplications} />}
+
       <FilterBar value={filters} onChange={changeFilters} withScore onSave={handleSaveFilters} saveState={saveState} />
 
       {matches.length === 0 ? (
@@ -191,30 +213,23 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
           <p className="text-sm font-semibold text-ink mb-1">No matches for these filters</p>
           <p className="text-sm text-muted">Loosen a filter or clear them to see every match.</p>
         </div>
+      ) : view === "list" && wide ? (
+        <SplitView
+          items={matches.map((match) => ({ job: match.job, score: match.overall_score, match }))}
+          renderDetail={(item) => card(item.match, { pane: true })}
+        />
       ) : view === "list" ? (
         <JobList>
           {matches.map((match) => (
             <JobRow key={match.job.id} job={match.job} score={match.overall_score}>
-              <JobCard
-                flat
-                match={match}
-                onShortlist={handleShortlist}
-                shortlistStatus={shortlistMap[match.job.id]}
-                onTailor={onTailor}
-              />
+              {card(match, { flat: true })}
             </JobRow>
           ))}
         </JobList>
       ) : (
-        <div className="flex flex-col gap-4 stagger-children">
+        <div className="grid gap-4 lg:grid-cols-2 items-start stagger-children">
           {matches.map((match) => (
-            <JobCard
-              key={match.job.id}
-              match={match}
-              onShortlist={handleShortlist}
-              shortlistStatus={shortlistMap[match.job.id]}
-              onTailor={onTailor}
-            />
+            <div key={match.job.id}>{card(match)}</div>
           ))}
         </div>
       )}
@@ -223,3 +238,58 @@ export default function JobFeed({ profile, onProfileChange, onTailor }) {
 }
 
 
+
+// Three numbers above the list: the best match, what's new this week, and applications to act on.
+function Summary({ summary, onOpenApplications }) {
+  const { best, fresh, toDo } = summary;
+  const tile = "bg-surface border border-line rounded-[14px] px-4 py-3 flex items-center gap-3 min-w-0";
+  return (
+    <div className="grid gap-3 sm:grid-cols-3 mb-5">
+      <div className={tile}>
+        <span className="w-9 h-9 rounded-[10px] bg-teal/10 text-teal flex items-center justify-center shrink-0">
+          <Icon name="target" className="w-4 h-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs text-muted">Best match</p>
+          <p className="text-sm font-semibold text-ink truncate">
+            <span className="font-mono text-teal">{Math.round(best.overall_score)}%</span> {best.job.title}
+          </p>
+        </div>
+      </div>
+      <div className={tile}>
+        <span className="w-9 h-9 rounded-[10px] bg-amber/10 text-amber flex items-center justify-center shrink-0">
+          <Icon name="sparkle" className="w-4 h-4" />
+        </span>
+        <div>
+          <p className="text-xs text-muted">Posted this week</p>
+          <p className="text-sm font-semibold text-ink">
+            {fresh} new match{fresh === 1 ? "" : "es"}
+          </p>
+        </div>
+      </div>
+      {toDo > 0 && onOpenApplications ? (
+        <button type="button" onClick={onOpenApplications} className={`${tile} text-left hover:border-amber/50 transition-colors`}>
+          <span className="w-9 h-9 rounded-[10px] bg-coral/10 text-coral flex items-center justify-center shrink-0">
+            <Icon name="bookmark" className="w-4 h-4" />
+          </span>
+          <div>
+            <p className="text-xs text-muted">Applications</p>
+            <p className="text-sm font-semibold text-ink">
+              {toDo} to follow up <span aria-hidden="true">→</span>
+            </p>
+          </div>
+        </button>
+      ) : (
+        <div className={tile}>
+          <span className="w-9 h-9 rounded-[10px] bg-surface2 text-muted flex items-center justify-center shrink-0">
+            <Icon name="bookmark" className="w-4 h-4" />
+          </span>
+          <div>
+            <p className="text-xs text-muted">Applications</p>
+            <p className="text-sm font-semibold text-ink">Nothing to follow up</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -7,6 +7,7 @@ import Applications from "./components/Applications";
 import BrowseJobs from "./components/BrowseJobs";
 import CVEditor from "./components/CVEditor";
 import { googleSignOut } from "./components/GoogleSignInButton";
+import Icon from "./components/Icon";
 import Insights from "./components/Insights";
 import JobFeed from "./components/JobFeed";
 import LandingPage from "./components/LandingPage";
@@ -207,11 +208,11 @@ export default function App() {
 
   // ── Dashboard (profile exists) ──
   const TABS = [
-    { key: "feed", label: "Matches", short: "Matches", icon: "🎯" },
-    { key: "all", label: "All Jobs", short: "All", icon: "📋" },
-    { key: "cv", label: "My CV", short: "CV", icon: "📄" },
-    { key: "applications", label: "Applications", short: "Applied", icon: "📌" },
-    { key: "insights", label: "Insights", short: "Insights", icon: "📊" },
+    { key: "feed", label: "Matches", short: "Matches", icon: "target" },
+    { key: "all", label: "All Jobs", short: "All", icon: "list" },
+    { key: "cv", label: "My CV", short: "CV", icon: "file" },
+    { key: "applications", label: "Applications", short: "Applied", icon: "bookmark" },
+    { key: "insights", label: "Insights", short: "Insights", icon: "chart" },
   ];
 
   return (
@@ -237,7 +238,7 @@ export default function App() {
                     : "text-muted hover:text-ink"
                 }`}
               >
-                <span className="text-xs">{t.icon}</span>
+                <Icon name={t.icon} className="w-4 h-4" />
                 {t.label}
               </button>
             ))}
@@ -292,7 +293,7 @@ export default function App() {
             }`}
           >
             {/* Icon above the word: five words side by side don't fit a 360px-wide phone. */}
-            <span aria-hidden="true" className="text-sm leading-none">{t.icon}</span>
+            <Icon name={t.icon} className="w-4 h-4" />
             {t.short}
           </button>
         ))}
@@ -453,10 +454,10 @@ export default function App() {
         {/* Main feed area */}
         <main
           className={`flex-1 px-4 sm:px-6 lg:px-8 py-6 mx-auto w-full page-enter print:p-0 ${
-            tab === "cv" ? "max-w-7xl" : "max-w-4xl"
+            tab === "cv" ? "max-w-7xl" : tab === "feed" || tab === "all" ? "max-w-6xl" : "max-w-4xl"
           }`}
         >
-          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} onTailor={tailorFor} />}
+          {tab === "feed" && <JobFeed profile={profile} onProfileChange={setProfile} onTailor={tailorFor} onOpenApplications={() => setTab("applications")} />}
           {tab === "all" && <BrowseJobs profile={profile} onTailor={tailorFor} />}
           {tab === "cv" && (
             <CVEditor

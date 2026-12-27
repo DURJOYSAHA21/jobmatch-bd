@@ -72,6 +72,17 @@
   }
 }
 
+/* Company badge: the hue comes from the name (jobmeta.companyHue); lightness suits each theme. */
+.company-badge {
+  color: hsl(var(--hue) 60% 34%);
+  background: hsl(var(--hue) 70% 50% / 0.13);
+  border: 1px solid hsl(var(--hue) 60% 45% / 0.22);
+}
+.dark .company-badge {
+  color: hsl(var(--hue) 75% 74%);
+  background: hsl(var(--hue) 60% 55% / 0.16);
+}
+
 /* ── Animations ────────────────────────────────────── */
 
 @keyframes fadeIn {

@@ -5,6 +5,7 @@ import { todayInDhaka } from "../deadline";
 import { applicationHint } from "../filters";
 import { attribution, shortLocation, sourceName } from "../jobmeta";
 import DeadlineBadge from "./DeadlineBadge";
+import Icon from "./Icon";
 import { CompanyAvatar } from "./JobBits";
 
 // "saved" is the old default status; it shows with shortlisted jobs.
@@ -79,7 +80,9 @@ export default function Applications({ profileId }) {
   if (tracked.length === 0) {
     return (
       <div className="text-center py-16 animate-fade-in">
-        <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-surface2 flex items-center justify-center text-2xl">📌</div>
+        <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-surface2 text-muted flex items-center justify-center">
+          <Icon name="bookmark" className="w-6 h-6" />
+        </div>
         <p className="text-sm font-semibold text-ink mb-1">Nothing tracked yet</p>
         <p className="text-sm text-muted max-w-sm mx-auto">
           Shortlist jobs you like. After you apply on the job's site, press "Mark as applied" and follow it here:

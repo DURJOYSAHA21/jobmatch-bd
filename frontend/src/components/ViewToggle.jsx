@@ -1,14 +1,16 @@
 import { useState } from "react";
 
+import Icon from "./Icon";
+
 const VIEW_KEY = "jobmatch-bd:job-view";
 
-// "cards" (full details) or "list" (one row per job), remembered per browser.
+// "list" (one row per job; a split view on computers) or "cards" (full details), remembered per browser.
 export function useJobView() {
   const [view, setView] = useState(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "cards";
+      return localStorage.getItem(VIEW_KEY) === "cards" ? "cards" : "list";
     } catch {
-      return "cards";
+      return "list";
     }
   });
   const choose = (next) => {
@@ -23,8 +25,8 @@ export function useJobView() {
 }
 
 const OPTIONS = [
-  { key: "cards", label: "Cards", icon: "▦" },
-  { key: "list", label: "List", icon: "☰" },
+  { key: "list", label: "List", icon: "rows" },
+  { key: "cards", label: "Cards", icon: "grid" },
 ];
 
 export default function ViewToggle({ view, onChange }) {
@@ -40,7 +42,7 @@ export default function ViewToggle({ view, onChange }) {
             view === o.key ? "bg-surface2 text-ink font-medium" : "text-muted hover:text-ink"
           }`}
         >
-          <span aria-hidden="true">{o.icon}</span>
+          <Icon name={o.icon} className="w-3.5 h-3.5" />
           {o.label}
         </button>
       ))}

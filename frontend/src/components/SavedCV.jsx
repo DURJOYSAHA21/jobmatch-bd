@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { api } from "../api";
+import Icon from "./Icon";
 
 function formatSize(bytes) {
   if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
@@ -52,7 +53,7 @@ export default function SavedCV({ profile, onChanged }) {
       <p className="text-xs text-muted mb-1">CV</p>
       <div className="border border-line rounded-card p-3 flex flex-col gap-2">
         <div className="flex items-start gap-2 min-w-0">
-          <span className="text-base leading-none">📄</span>
+          <Icon name="file" className="w-4 h-4 text-muted" />
           <div className="min-w-0">
             <p className="text-xs text-ink font-medium truncate" title={cv.filename}>
               {cv.filename}
