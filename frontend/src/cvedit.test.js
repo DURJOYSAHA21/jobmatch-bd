@@ -91,3 +91,16 @@ test("a CV still in one block of text is spotted", () => {
   assert.equal(isRawCV({ sections: [{ type: "summary", items: [{ text: "x" }] }] }), false);
   assert.equal(isRawCV({ sections: [] }), false);
 });
+
+test("tailored CVs with the same title get numbers in the list", async () => {
+  const { docLabels } = await import("./cvedit.js");
+  const docs = [
+    { id: 9, kind: "tailored", title: "CV for X at Y" },
+    { id: 1, kind: "base", title: "Base" },
+    { id: 4, kind: "tailored", title: "CV for X at Y" },
+    { id: 5, kind: "tailored", title: "CV for Z" },
+  ];
+  assert.deepEqual(docLabels(docs), {
+    1: "My CV (used for matching)", 4: "CV for X at Y", 9: "CV for X at Y (2)", 5: "CV for Z",
+  });
+});

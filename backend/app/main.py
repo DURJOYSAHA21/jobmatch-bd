@@ -2,6 +2,8 @@ import logging
 import threading
 
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import ADMIN_KEY, CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
@@ -90,3 +92,21 @@ def health_check():
         # Never the key or its length: enough to see a missing or mis-pasted ADMIN_KEY from outside.
         "admin_key": {"set": bool(ADMIN_KEY), "spaces_around": ADMIN_KEY != ADMIN_KEY.strip()},
     }
+
+
+@app.get("/health/ready")
+def readiness():
+    """
+    Health with the database: what the uptime workflow checks. "/" stays the cheap check
+    Render restarts on, so a slow database wake-up (Neon sleeps too) never restarts the API.
+    """
+    try:
+        db = SessionLocal()
+        try:
+            db.execute(text("SELECT 1"))
+        finally:
+            db.close()
+    except Exception:
+        logger.warning("Readiness check: database unreachable", exc_info=True)
+        return JSONResponse(status_code=503, content={"status": "unavailable", "database": "unreachable"})
+    return {"status": "ok", "database": "ok"}

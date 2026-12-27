@@ -1196,3 +1196,16 @@ buttons that looked equally important.
 ### Tested
 
 - `python -m pytest`: 496 passed; `npm test`: 51 passed; `npm run build` works.
+
+## Step 31: The leftovers from step 30 that code can fix (2026-12-27)
+
+| File | Change |
+|---|---|
+| `backend/app/main.py`, `.github/workflows/uptime.yml` | `GET /health/ready` runs `SELECT 1` and answers 503 when the database can't be reached; the uptime workflow checks it, so a Neon outage fails the run and GitHub emails you. Render still restarts on the cheap `/` |
+| `frontend/vercel.json`, `src/csp.test.js` | A Content-Security-Policy: scripts only from the site itself, index.html's theme script (by its hash) and Google sign-in; no plugins, no framing, forms post only to the site. An injected script can't run, so it can't read the sign-in token. A test fails if the theme script changes without its hash |
+| `backend/app/jobclean.py` | "DADA(DHAKA) LTD is hiring Software Engineer \| Join" reads "Software Engineer"; "\| Apply now" and "- Join our team" tails come off |
+| `frontend/src/cvedit.js`, `CVEditor.jsx` | Tailored CVs made before step 28 that share a title show as "… (2)" in the CV list |
+
+### Tested
+
+- `python -m pytest`: 498 passed; `npm test`: 53 passed; `npm run build` works.

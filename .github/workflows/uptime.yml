@@ -18,4 +18,5 @@ jobs:
     steps:
       - name: API health check
         # max-time 90: a sleeping Render free service takes up to a minute to start.
-        run: curl -fsS --retry 2 --retry-delay 20 --max-time 90 "${{ vars.API_URL }}/"
+        # /health/ready also checks the database (Neon), so a database outage fails the run too.
+        run: curl -fsS --retry 2 --retry-delay 20 --max-time 90 "${{ vars.API_URL }}/health/ready"

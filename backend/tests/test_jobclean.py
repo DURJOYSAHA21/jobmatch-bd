@@ -99,3 +99,15 @@ def test_tidy_cleans_stored_jobs_and_hides_second_copies(client, db):
     titles = [j["title"] for j in client.get("/jobs?limit=100").json()]
     assert titles.count("Full Stack Software Engineer (SaaS)") == 1
     assert manager.tidy_jobs(db) == {"cleaned": 0, "duplicates_hidden": 0}  # nothing left to do
+
+
+def test_social_post_titles_keep_only_the_job():
+    assert jobclean.clean_title(
+        "DADA(DHAKA) LTD is hiring Software Engineer / Full Stack Web Developer | Join"
+    ) == "Software Engineer / Full Stack Web Developer"
+    assert jobclean.clean_title("Acme is hiring: Backend Developer") == "Backend Developer"
+    assert jobclean.clean_title("Web Developer - Join Our Team") == "Web Developer"
+    assert jobclean.clean_title("Software Engineer | Apply now") == "Software Engineer"
+    # Left alone: no "is hiring", and "Join" that isn't a tail.
+    assert jobclean.clean_title("Hiring: AI Tech Lead") == "Hiring: AI Tech Lead"
+    assert jobclean.clean_title("Join Now Developer") == "Join Now Developer"

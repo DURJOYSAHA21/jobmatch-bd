@@ -102,3 +102,20 @@ def test_a_scoring_failure_keeps_the_traceback_out_of_the_answer(seeded_client, 
     assert res.status_code == 500
     assert "Traceback" not in res.text and "secret detail" not in res.text
     assert seeded_client.get(f"/match/{p['id']}?limit=0", headers=auth(p)).status_code == 422
+
+
+def test_readiness_checks_the_database(client, monkeypatch):
+    assert client.get("/health/ready").json() == {"status": "ok", "database": "ok"}
+
+    import app.main as main
+
+    class Down:
+        def execute(self, *_):
+            raise RuntimeError("connection refused")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(main, "SessionLocal", Down)
+    res = client.get("/health/ready")
+    assert res.status_code == 503 and res.json()["database"] == "unreachable"
