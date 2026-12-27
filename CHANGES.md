@@ -1209,3 +1209,18 @@ buttons that looked equally important.
 ### Tested
 
 - `python -m pytest`: 498 passed; `npm test`: 53 passed; `npm run build` works.
+
+## Step 32: Privacy policy matches where the site runs now (2026-12-27)
+
+The privacy policy and terms already existed (`#/privacy`, `#/terms`, linked from the footer, the landing page and the sign-up and Google sign-in forms). Checked line by line against the code:
+
+| File | Change |
+|---|---|
+| `frontend/src/components/LegalPage.jsx` | The website is hosted on Vercel, not Cloudflare; hosts keep short request logs with IP addresses; the browser loads fonts from Google Fonts; local storage also keeps the list/cards choice. Date set to 27 December 2026. A comment says the page is a template, not legal advice |
+| `frontend/src/legal.test.js` | Fails if the policy stops naming Vercel, Google Fonts (while index.html loads them) or anything the code keeps in local storage |
+
+Still for the operator: set `CONTACT_EMAIL` on Render, or the policy has no address for requests.
+
+### Tested
+
+- `npm test`: 55 passed; `npm run build` works. No backend change.

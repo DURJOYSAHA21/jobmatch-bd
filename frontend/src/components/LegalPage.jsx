@@ -2,9 +2,14 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api";
 
-const UPDATED = "6 December 2026";
+const UPDATED = "27 December 2026";
 
-/** Privacy policy and terms of use (design doc §7.5). Operator details come from GET /about. */
+/**
+ * Privacy policy and terms of use (design doc §7.5). Operator details come from GET /about.
+ * Written from what the code collects and where it sends it; it is a plain-language template,
+ * not legal advice. When a service, a stored field or a third party changes, change this page
+ * and UPDATED (legal.test.js checks the hosts and browser storage named here).
+ */
 export default function LegalPage({ page }) {
   const [about, setAbout] = useState(null);
   useEffect(() => {
@@ -51,7 +56,7 @@ function Privacy({ contact }) {
         <li>Your CV: the file you upload and its text, the CV you build in the editor, and the tailored copies you make, each with the text of the job it was made for.</li>
         <li>Your job tracking: jobs you save, apply to or hide, with your notes and dates.</li>
         <li>Security and limits: failed sign-in attempts with the IP address (kept 1 day), a count of emails we sent today, and a count of AI uses per day.</li>
-        <li>In your browser: your profile number, a sign-in token and your theme choice (local storage). No advertising or tracking cookies, and no analytics.</li>
+        <li>In your browser: your profile number, a sign-in token, your theme choice and whether you view jobs as a list or cards (local storage). No advertising or tracking cookies, and no analytics.</li>
       </ul>
 
       <H>Why</H>
@@ -71,7 +76,8 @@ function Privacy({ contact }) {
 
       <H>Who else handles your data</H>
       <ul className="list-disc pl-5 space-y-1">
-        <li>Hosting: Render (the API), Neon (the database) and Cloudflare (the website).</li>
+        <li>Hosting: Render (the API), Neon (the database) and Vercel (the website). Like any web host, they keep short-lived logs of requests, with IP addresses.</li>
+        <li>Google Fonts: your browser loads the site's fonts from Google, which sees your IP address.</li>
         <li>Email: Brevo sends our emails, so it sees your email address and the email's content.</li>
         <li>Google, if you choose to sign in with Google.</li>
         <li>Groq, for AI features you agreed to (above).</li>
