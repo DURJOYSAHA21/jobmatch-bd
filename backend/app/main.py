@@ -87,6 +87,6 @@ def health_check():
         "service": "jobmatch-bd-api",
         "cors_origins": CORS_ORIGINS,
         "cors_origin_regex": CORS_ORIGIN_REGEX,
-        # Never the key itself: enough to see a missing or mis-pasted ADMIN_KEY from outside.
-        "admin_key": {"set": bool(ADMIN_KEY), "length": len(ADMIN_KEY), "spaces_around": ADMIN_KEY != ADMIN_KEY.strip()},
+        # Never the key or its length: enough to see a missing or mis-pasted ADMIN_KEY from outside.
+        "admin_key": {"set": bool(ADMIN_KEY), "spaces_around": ADMIN_KEY != ADMIN_KEY.strip()},
     }

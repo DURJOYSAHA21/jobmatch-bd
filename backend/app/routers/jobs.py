@@ -26,8 +26,8 @@ SEED_CSV_PATH = Path(__file__).resolve().parent.parent / "seed_data" / "jobs_see
 @router.get("", response_model=list[schemas.JobOut])
 def list_jobs(
     filters: JobFilters = Depends(filter_params),
-    skip: int = 0,
-    limit: int = 500,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=1000),
     include_closed: bool = Query(False, description="Also list jobs whose deadline has passed."),
     db: Session = Depends(get_db),
 ):
@@ -38,7 +38,7 @@ def list_jobs(
     # shortcut: filters run in Python over every open job (hundreds today);
     # move them into SQL if the table grows into the tens of thousands.
     jobs = [job for job in jobs if job_passes(job, filters)]
-    return jobs[skip : skip + min(limit, 1000)]
+    return jobs[skip : skip + limit]
 
 
 class BoardIn(BaseModel):

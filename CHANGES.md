@@ -1179,3 +1179,20 @@ buttons that looked equally important.
 ### Tested
 
 - `npm test`: 49 passed (company colour and the Matches summary); `npm run build` works.
+
+## Step 30: Review as a tester, an SRE and a user (2026-12-27)
+
+| File | Change |
+|---|---|
+| `frontend/src/components/JobFeed.jsx` | "Not interested" now takes the job off Matches (it only changed the button before), with "Show them" to bring hidden jobs back. On phones the three summary tiles sit in one short row, so the jobs start near the top |
+| `frontend/src/api.js`, `errors.js` | Reads are tried again twice (after 3 s and 8 s) when the server is waking from Render's free-plan sleep; writes never are. A server that still can't be reached says so in plain words instead of "Failed to fetch" |
+| `frontend/vercel.json` | Security headers on every page: no sniffing, no framing (clickjacking), a strict referrer, HSTS, and camera, microphone, location and payment turned off |
+| `frontend/public/favicon.svg`, `index.html` | A tab icon (the browser asked for one on every load) |
+| `frontend/src/jobmeta.js`, `BrowseJobs.jsx` | In the split view, a posting's "•" bullets go on their own lines |
+| `backend/app/routers/match.py` | When no job can be scored, the traceback goes to the log and the answer says to try again, instead of showing code paths to the browser. `limit` must be 1 to 100 |
+| `backend/app/routers/jobs.py` | `skip` can't be negative and `limit` must be 1 to 1000 |
+| `backend/app/main.py` | The health check no longer tells anyone how long ADMIN_KEY is |
+
+### Tested
+
+- `python -m pytest`: 496 passed; `npm test`: 51 passed; `npm run build` works.

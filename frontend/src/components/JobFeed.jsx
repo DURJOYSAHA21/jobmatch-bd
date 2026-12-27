@@ -17,6 +17,7 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
   const [matches, setMatches] = useState(null);
   const [shortlistMap, setShortlistMap] = useState({});
   const [entries, setEntries] = useState([]);
+  const [showHidden, setShowHidden] = useState(false);
   const wide = useWide();
   const [error, setError] = useState(null);
   const [seeding, setSeeding] = useState(false);
@@ -167,8 +168,11 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
   const shortlistedCount = Object.values(shortlistMap).filter(
     (s) => s === "shortlisted"
   ).length;
+  // "Not interested" takes a job off the list; a link brings the hidden ones back.
+  const hiddenCount = matches.filter((m) => shortlistMap[m.job.id] === "not_interested").length;
+  const shown = showHidden ? matches : matches.filter((m) => shortlistMap[m.job.id] !== "not_interested");
   const today = todayInDhaka();
-  const summary = feedSummary(matches, entries, (e) => {
+  const summary = feedSummary(shown, entries, (e) => {
     const hint = applicationHint(e, today);
     return hint && hint.tone !== "normal";
   });
@@ -189,7 +193,7 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
         <div>
           <h2 className="text-base font-semibold text-ink">Your Top Matches</h2>
           <p className="text-xs text-muted mt-0.5">
-            {matches.length} job{matches.length === 1 ? "" : "s"} ranked by
+            {shown.length} job{shown.length === 1 ? "" : "s"} ranked by
             compatibility
             {shortlistedCount > 0 && (
               <span className="text-amber ml-1">
@@ -204,23 +208,34 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
         </div>
       </div>
 
-      {matches.length > 0 && <Summary summary={summary} onOpenApplications={onOpenApplications} />}
+      {shown.length > 0 && <Summary summary={summary} onOpenApplications={onOpenApplications} />}
 
       <FilterBar value={filters} onChange={changeFilters} withScore onSave={handleSaveFilters} saveState={saveState} />
 
-      {matches.length === 0 ? (
+      {hiddenCount > 0 && (
+        <p className="text-xs text-muted mb-3">
+          {showHidden
+            ? `Showing ${hiddenCount} job${hiddenCount === 1 ? "" : "s"} you marked "Not interested".`
+            : `${hiddenCount} job${hiddenCount === 1 ? "" : "s"} you marked "Not interested" ${hiddenCount === 1 ? "is" : "are"} hidden.`}{" "}
+          <button type="button" onClick={() => setShowHidden((v) => !v)} className="text-amber underline underline-offset-4">
+            {showHidden ? "Hide them" : "Show them"}
+          </button>
+        </p>
+      )}
+
+      {shown.length === 0 ? (
         <div className="text-center py-12 animate-fade-in">
           <p className="text-sm font-semibold text-ink mb-1">No matches for these filters</p>
           <p className="text-sm text-muted">Loosen a filter or clear them to see every match.</p>
         </div>
       ) : view === "list" && wide ? (
         <SplitView
-          items={matches.map((match) => ({ job: match.job, score: match.overall_score, match }))}
+          items={shown.map((match) => ({ job: match.job, score: match.overall_score, match }))}
           renderDetail={(item) => card(item.match, { pane: true })}
         />
       ) : view === "list" ? (
         <JobList>
-          {matches.map((match) => (
+          {shown.map((match) => (
             <JobRow key={match.job.id} job={match.job} score={match.overall_score}>
               {card(match, { flat: true })}
             </JobRow>
@@ -228,7 +243,7 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
         </JobList>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2 items-start stagger-children">
-          {matches.map((match) => (
+          {shown.map((match) => (
             <div key={match.job.id}>{card(match)}</div>
           ))}
         </div>
@@ -242,51 +257,54 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
 // Three numbers above the list: the best match, what's new this week, and applications to act on.
 function Summary({ summary, onOpenApplications }) {
   const { best, fresh, toDo } = summary;
-  const tile = "bg-surface border border-line rounded-[14px] px-4 py-3 flex items-center gap-3 min-w-0";
+  // Phones: three small tiles in one row, the icon above the words, so the jobs stay near the top.
+  const tile =
+    "bg-surface border border-line rounded-[14px] px-2.5 py-2 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-start sm:items-center gap-1.5 sm:gap-3 min-w-0";
   return (
-    <div className="grid gap-3 sm:grid-cols-3 mb-5">
+    <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-5">
       <div className={tile}>
-        <span className="w-9 h-9 rounded-[10px] bg-teal/10 text-teal flex items-center justify-center shrink-0">
+        <span className="hidden sm:flex w-9 h-9 rounded-[10px] bg-teal/10 text-teal items-center justify-center shrink-0">
           <Icon name="target" className="w-4 h-4" />
         </span>
-        <div className="min-w-0">
-          <p className="text-xs text-muted">Best match</p>
+        <div className="min-w-0 w-full">
+          <p className="text-[11px] sm:text-xs text-muted">Best match</p>
           <p className="text-sm font-semibold text-ink truncate">
-            <span className="font-mono text-teal">{Math.round(best.overall_score)}%</span> {best.job.title}
+            <span className="font-mono text-teal">{Math.round(best.overall_score)}%</span>
+            <span className="hidden sm:inline"> {best.job.title}</span>
           </p>
         </div>
       </div>
       <div className={tile}>
-        <span className="w-9 h-9 rounded-[10px] bg-amber/10 text-amber flex items-center justify-center shrink-0">
+        <span className="hidden sm:flex w-9 h-9 rounded-[10px] bg-amber/10 text-amber items-center justify-center shrink-0">
           <Icon name="sparkle" className="w-4 h-4" />
         </span>
         <div>
-          <p className="text-xs text-muted">Posted this week</p>
+          <p className="text-[11px] sm:text-xs text-muted">This week</p>
           <p className="text-sm font-semibold text-ink">
-            {fresh} new match{fresh === 1 ? "" : "es"}
+            {fresh} new<span className="hidden sm:inline"> match{fresh === 1 ? "" : "es"}</span>
           </p>
         </div>
       </div>
       {toDo > 0 && onOpenApplications ? (
         <button type="button" onClick={onOpenApplications} className={`${tile} text-left hover:border-amber/50 transition-colors`}>
-          <span className="w-9 h-9 rounded-[10px] bg-coral/10 text-coral flex items-center justify-center shrink-0">
+          <span className="hidden sm:flex w-9 h-9 rounded-[10px] bg-coral/10 text-coral items-center justify-center shrink-0">
             <Icon name="bookmark" className="w-4 h-4" />
           </span>
           <div>
-            <p className="text-xs text-muted">Applications</p>
+            <p className="text-[11px] sm:text-xs text-muted">Follow up</p>
             <p className="text-sm font-semibold text-ink">
-              {toDo} to follow up <span aria-hidden="true">→</span>
+              {toDo} application{toDo === 1 ? "" : "s"} <span aria-hidden="true">→</span>
             </p>
           </div>
         </button>
       ) : (
         <div className={tile}>
-          <span className="w-9 h-9 rounded-[10px] bg-surface2 text-muted flex items-center justify-center shrink-0">
+          <span className="hidden sm:flex w-9 h-9 rounded-[10px] bg-surface2 text-muted items-center justify-center shrink-0">
             <Icon name="bookmark" className="w-4 h-4" />
           </span>
           <div>
-            <p className="text-xs text-muted">Applications</p>
-            <p className="text-sm font-semibold text-ink">Nothing to follow up</p>
+            <p className="text-[11px] sm:text-xs text-muted">Follow up</p>
+            <p className="text-sm font-semibold text-ink">None</p>
           </div>
         </div>
       )}
