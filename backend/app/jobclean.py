@@ -27,6 +27,9 @@ _JOB_ID_RE = re.compile(
     r"\s*[-–]\s*\(?\s*(?:For\s+)?(?P<company>[^()]+?)\s*\.?\s*\)?\s*[-–]\s*Job\s*ID\s*:?\s*\d+\s*$",
     re.IGNORECASE,
 )
+# Social-post titles: "DADA(DHAKA) LTD is hiring Software Engineer / Full Stack Web Developer | Join".
+_HIRING_RE = re.compile(r"^.{2,120}?\s+is\s+hiring\s*:?\s+(?P<title>.+)$", re.IGNORECASE)
+_JOIN_TAIL_RE = re.compile(r"\s*[|–-]\s*(?:join(?:\s+us)?|apply(?:\s+now)?)\b[^|]*$", re.IGNORECASE)
 # A category in another script in front of the title: "অন্যান্য (হোয়াইট কলার): Web Developer".
 # "… (For Tekvision (BD) Limited) - Job ID: 1563010": a bracket inside the company, which _JOB_ID_RE can't hold.
 _FOR_JOB_ID_RE = re.compile(
@@ -39,6 +42,10 @@ _BOARDS = ("bdjobs",)
 
 def clean_title(title: str) -> str:
     text = _LABEL_RE.sub("", clean_text(title)).strip() or clean_text(title)
+    text = _JOIN_TAIL_RE.sub("", text).strip() or text
+    match = _HIRING_RE.match(text)
+    if match:
+        text = match["title"].strip() or text
     text = _FOR_JOB_ID_RE.sub("", text).strip() or text
     text = _JOB_ID_RE.sub("", text).strip() or text
     match = _CATEGORY_RE.match(text)

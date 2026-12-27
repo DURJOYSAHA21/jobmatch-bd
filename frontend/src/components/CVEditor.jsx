@@ -4,6 +4,7 @@ import { aiFailedReason } from "../aierrors";
 import { api } from "../api";
 import {
   addSkill,
+  docLabels,
   FIELD_LABELS,
   isRawCV,
   moveAt,
@@ -298,7 +299,7 @@ export default function CVEditor({ profile, onProfileChange, tailorJob = null, o
           >
             {docs.map((d) => (
               <option key={d.id} value={d.id}>
-                {d.kind === "base" ? "My CV (used for matching)" : d.title}
+                {docLabels(docs)[d.id]}
               </option>
             ))}
           </select>

@@ -117,3 +117,21 @@ export function isRawCV(data) {
     (i) => i.text && !(i.title || i.org || i.location || i.start || i.end || i.bullets?.length),
   );
 }
+
+/**
+ * The CV list's labels: copies made before the backend numbered them can share a title, so
+ * later ones (by id) read "… (2)", "… (3)" and the list can tell them apart.
+ */
+export function docLabels(docs) {
+  const seen = {};
+  const labels = {};
+  [...docs].sort((a, b) => a.id - b.id).forEach((d) => {
+    if (d.kind === "base") {
+      labels[d.id] = "My CV (used for matching)";
+      return;
+    }
+    seen[d.title] = (seen[d.title] || 0) + 1;
+    labels[d.id] = seen[d.title] === 1 ? d.title : `${d.title} (${seen[d.title]})`;
+  });
+  return labels;
+}
