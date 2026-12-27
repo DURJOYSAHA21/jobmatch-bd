@@ -1,4 +1,4 @@
-import { errorMessage } from "./errors";
+import { errorMessage, RETRY_WAITS_MS, shouldRetry, WAKING_MESSAGE } from "./errors";
 import { filterQuery } from "./filters";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
@@ -12,10 +12,19 @@ async function send(path, options = {}) {
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers["X-Profile-Token"] = token;
 
-  const res = await fetch(`${API_URL}${path}`, {
-    headers,
-    ...options,
-  });
+  let res;
+  for (let attempt = 0; ; attempt += 1) {
+    let failure = null;
+    try {
+      res = await fetch(`${API_URL}${path}`, { headers, ...options });
+      if ([502, 503, 504].includes(res.status)) failure = res.status;
+    } catch {
+      failure = "network";
+    }
+    if (failure === null) break;
+    if (!shouldRetry(options.method, failure, attempt)) throw new Error(WAKING_MESSAGE);
+    await new Promise((resolve) => setTimeout(resolve, RETRY_WAITS_MS[attempt]));
+  }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(errorMessage(body, res.status));

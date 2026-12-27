@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api";
 import { activeCount, savedFilters } from "../filters";
+import { readableDescription } from "../jobmeta";
 import FilterBar from "./FilterBar";
 import Icon from "./Icon";
 import { CompanyAvatar, JobActions, JobFacts } from "./JobBits";
@@ -165,7 +166,7 @@ function JobDetails({ job, status, onShortlist, onApplied, onTailor, full = fals
       <JobFacts job={job} />
       {job.description && (
         <p className={`text-xs text-muted leading-relaxed whitespace-pre-line ${full ? "max-h-[50vh] overflow-y-auto pr-1" : "line-clamp-2"}`}>
-          {job.description}
+          {full ? readableDescription(job.description) : job.description}
         </p>
       )}
       <JobActions job={job} status={status} onApplied={onApplied} onShortlist={onShortlist} onTailor={onTailor} />

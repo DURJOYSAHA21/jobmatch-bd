@@ -19,3 +19,13 @@ test("validation errors (a list) become readable text, not [object Object]", () 
 test("no body falls back to the status", () => {
   assert.equal(errorMessage({}, 500), "Request failed: 500");
 });
+
+
+test("only reads are tried again, and only while the server may be waking", async () => {
+  const { shouldRetry } = await import("./errors.js");
+  assert.equal(shouldRetry(undefined, "network", 0), true);
+  assert.equal(shouldRetry("GET", 503, 1), true);
+  assert.equal(shouldRetry("GET", 503, 2), false);
+  assert.equal(shouldRetry("POST", "network", 0), false);
+  assert.equal(shouldRetry("GET", 500, 0), false);
+});

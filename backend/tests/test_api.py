@@ -70,7 +70,7 @@ def test_health_says_whether_an_admin_key_is_set_but_never_the_key(client, monke
 
     monkeypatch.setattr(main, "ADMIN_KEY", " secret-value ")
     body = client.get("/").json()
-    assert body["admin_key"] == {"set": True, "length": 14, "spaces_around": True}
+    assert body["admin_key"] == {"set": True, "spaces_around": True}  # never the length
     assert "secret-value" not in str(body)
 
 
@@ -82,3 +82,23 @@ def test_profile_fields_have_length_limits(client):
     assert res.status_code == 422
     res = client.put(f"/profile/{p['id']}", json={"name": "Asha", "experience": "y" * 10_000}, headers=auth(p))
     assert res.status_code == 200
+
+
+def test_list_and_match_limits_reject_nonsense(client):
+    assert client.get("/jobs?skip=-1").status_code == 422
+    assert client.get("/jobs?limit=0").status_code == 422
+    assert client.get("/jobs?limit=5000").status_code == 422
+
+
+def test_a_scoring_failure_keeps_the_traceback_out_of_the_answer(seeded_client, monkeypatch):
+    from app.routers import match
+
+    def broken(profile, job):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(match, "compute_match", broken)
+    p = make_profile(seeded_client)
+    res = seeded_client.get(f"/match/{p['id']}", headers=auth(p))
+    assert res.status_code == 500
+    assert "Traceback" not in res.text and "secret detail" not in res.text
+    assert seeded_client.get(f"/match/{p['id']}?limit=0", headers=auth(p)).status_code == 422

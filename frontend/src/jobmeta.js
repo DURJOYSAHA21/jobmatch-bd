@@ -91,3 +91,8 @@ export function feedSummary(matches, entries, needsAction, now = new Date()) {
   }).length;
   return { best, fresh, toDo: entries.filter(needsAction).length };
 }
+
+/** A posting's text with each "•" bullet on its own line (feeds often send one long line). */
+export function readableDescription(text) {
+  return (text || "").replace(/\s*[•●▪]\s*/g, (match, offset) => (offset === 0 ? "• " : "\n• ")).trim();
+}

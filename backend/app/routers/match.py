@@ -1,7 +1,7 @@
 import logging
 import traceback
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, undefer
 
 from app import models, schemas
@@ -56,7 +56,7 @@ def self_check(db: Session = Depends(get_db)):
 @router.get("/{profile_id}", response_model=list[schemas.MatchOut])
 def get_matches(
     filters: JobFilters = Depends(filter_params),
-    limit: int = DEFAULT_MATCH_LIMIT,
+    limit: int = Query(DEFAULT_MATCH_LIMIT, ge=1, le=100),
     profile: models.Profile = Depends(require_profile_owner),
     db: Session = Depends(get_db),
 ):
@@ -126,12 +126,11 @@ def get_matches(
     if not results:
         # Every single job failed — something systemic. Say so plainly instead
         # of returning an empty list the UI would render as "No matches found".
+        # The traceback goes to the log, not to the browser: it shows code paths and data.
+        logger.error("Could not score any of %s jobs. First error:\n%s", len(jobs), first_error[-2000:])
         raise HTTPException(
             status_code=500,
-            detail=(
-                f"Could not score any of the {len(jobs)} jobs in the database. "
-                f"First error:\n{first_error[-800:]}"
-            ),
+            detail=f"Could not score any of the {len(jobs)} jobs right now. Try again in a minute.",
         )
 
     if failures:

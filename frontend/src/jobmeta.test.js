@@ -85,3 +85,10 @@ test("the Matches summary counts the best match, this week's posts and applicati
   assert.equal(summary.toDo, 1);
   assert.equal(feedSummary([], [], () => true, NOW).best, null);
 });
+
+test("bullets in a one-line posting go on their own lines", async () => {
+  const { readableDescription } = await import("./jobmeta.js");
+  assert.equal(readableDescription("Intro. • First • Second"), "Intro.\n• First\n• Second");
+  assert.equal(readableDescription("• Only"), "• Only");
+  assert.equal(readableDescription(""), "");
+});
