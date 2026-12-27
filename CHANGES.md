@@ -1195,4 +1195,4 @@ buttons that looked equally important.
 
 ### Tested
 
-- `python -m pytest`: 497 passed; `npm test`: 51 passed; `npm run build` works.
+- `python -m pytest`: 496 passed; `npm test`: 51 passed; `npm run build` works.
