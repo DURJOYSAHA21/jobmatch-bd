@@ -7,10 +7,33 @@ const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 // browser read or change that profile if the token is sent back.
 export const TOKEN_KEY = "jobmatch-bd:profile-token";
 
-async function send(path, options = {}) {
+let refreshing = null;
+// One shared refresh (two tabs/requests must not rotate twice and look
+// like token reuse). Cookie is httpOnly; JS never sees the refresh token.
+function refreshAccessToken() {
+  refreshing ??= fetch(`${API_URL}/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", "X-Refresh-Request": "1" },
+    body: "{}",
+  })
+    .then(async (res) => {
+      if (!res.ok) return false;
+      const data = await res.json();
+      localStorage.setItem(TOKEN_KEY, data.access_token);
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function send(path, options = {}, retried = false) {
   const headers = options.body instanceof FormData ? {} : { "Content-Type": "application/json" };
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) headers["X-Profile-Token"] = token;
+  // Auth calls carry the httpOnly refresh cookie (cross-site API).
+  if (path.startsWith("/auth/")) options = { credentials: "include", ...options };
 
   let res;
   for (let attempt = 0; ; attempt += 1) {
@@ -24,6 +47,10 @@ async function send(path, options = {}) {
     if (failure === null) break;
     if (!shouldRetry(options.method, failure, attempt)) throw new Error(WAKING_MESSAGE);
     await new Promise((resolve) => setTimeout(resolve, RETRY_WAITS_MS[attempt]));
+  }
+  if (!res.ok && !retried && !path.startsWith("/auth/") && [401, 403].includes(res.status)
+      && localStorage.getItem(TOKEN_KEY) && (await refreshAccessToken())) {
+    return send(path, options, true); // expired access token: retry once
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));

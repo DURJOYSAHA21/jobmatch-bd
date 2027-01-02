@@ -9,7 +9,7 @@ Each sign-in returns a fresh token for that browser (see models.LoginToken).
 """
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -17,6 +17,7 @@ from app.accounts import normalize_email, release_unverified_claim
 from app.config import GOOGLE_CLIENT_ID, REFRESH_TOKEN_ENABLED
 from app.database import get_db
 from app.google_auth import GoogleAuthError, verify_google_credential
+from app.refresh_cookie import COOKIE_NAME, clear_refresh_cookie, require_refresh_csrf, set_refresh_cookie
 from app.security import (
     hash_token,
     new_login_token,
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 @router.post("/google", response_model=schemas.GoogleLoginOut)
 def google_login(
     payload: schemas.GoogleLoginIn,
+    response: Response,
     x_profile_token: str = Header(default=""),
     db: Session = Depends(get_db),
 ):
@@ -91,25 +93,31 @@ def google_login(
     db.commit()
     db.refresh(profile)
 
+    if refresh_plain:
+        set_refresh_cookie(response, refresh_plain)
     return schemas.GoogleLoginOut(
         **schemas.ProfileOut.model_validate(profile).model_dump(),
         access_token=token,
         is_new=is_new,
-        refresh_token=refresh_plain,
+        refresh_token=None,
     )
 
 
 @router.post("/logout")
-def logout(x_profile_token: str = Header(default=""), db: Session = Depends(get_db)):
-    """Revoke this browser's Google sign-in token. Other devices stay signed in."""
+def logout(request: Request, response: Response,
+           x_profile_token: str = Header(default=""), db: Session = Depends(get_db)):
+    """Revoke this browser's sign-in + refresh family. Other devices stay."""
     if x_profile_token:
         db.query(models.LoginToken).filter_by(token_hash=hash_token(x_profile_token)).delete()
         db.commit()
+    revoke_refresh_token(db, request.cookies.get(COOKIE_NAME, ""))
+    clear_refresh_cookie(response)
     return {"status": "signed_out"}
 
 
 @router.post("/refresh", response_model=schemas.RefreshOut)
-def refresh(payload: schemas.RefreshIn, db: Session = Depends(get_db)):
+def refresh(request: Request, response: Response,
+            payload: schemas.RefreshIn | None = None, db: Session = Depends(get_db)):
     """
     Phase-2 foundation (docs/operations/token-phase2.md): rotate a
     refresh token and return a fresh access token. 404 while
@@ -117,21 +125,27 @@ def refresh(payload: schemas.RefreshIn, db: Session = Depends(get_db)):
     """
     if not REFRESH_TOKEN_ENABLED:
         raise HTTPException(status_code=404, detail="Not found")
-    rotated = rotate_refresh_token(db, payload.refresh_token)
+    require_refresh_csrf(request)
+    plain = request.cookies.get(COOKIE_NAME) or (payload.refresh_token if payload else "")
+    rotated = rotate_refresh_token(db, plain)
     if rotated is None:
         raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
     profile, refresh_plain = rotated
     access_plain = new_login_token(profile, db)
     db.commit()
+    set_refresh_cookie(response, refresh_plain)
     return schemas.RefreshOut(
-        profile_id=profile.id, access_token=access_plain, refresh_token=refresh_plain
+        profile_id=profile.id, access_token=access_plain, refresh_token=None
     )
 
 
 @router.post("/refresh/logout")
-def refresh_logout(payload: schemas.RefreshIn, db: Session = Depends(get_db)):
+def refresh_logout(request: Request, response: Response,
+                   payload: schemas.RefreshIn | None = None, db: Session = Depends(get_db)):
     """Revoke this device's refresh family. 404 while the flag is off."""
     if not REFRESH_TOKEN_ENABLED:
         raise HTTPException(status_code=404, detail="Not found")
-    revoke_refresh_token(db, payload.refresh_token)
+    require_refresh_csrf(request)
+    revoke_refresh_token(db, request.cookies.get(COOKIE_NAME) or (payload.refresh_token if payload else ""))
+    clear_refresh_cookie(response)
     return {"status": "signed_out"}

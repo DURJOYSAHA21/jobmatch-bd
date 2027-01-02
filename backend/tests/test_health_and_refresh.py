@@ -62,17 +62,21 @@ def profile_with_refresh(client, db):
 
 
 def test_refresh_endpoints_are_off_by_default(client):
-    assert client.post("/auth/refresh", json={"refresh_token": "x"}).status_code == 404
-    assert client.post("/auth/refresh/logout", json={"refresh_token": "x"}).status_code == 404
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": "x"}).status_code == 404
+    assert client.post("/auth/refresh/logout", headers={"X-Refresh-Request":"1"}, json={"refresh_token": "x"}).status_code == 404
 
 
 def test_refresh_rotates_and_the_new_access_token_opens_the_profile(client, db, refresh_on):
     data, plain = profile_with_refresh(client, db)
-    res = client.post("/auth/refresh", json={"refresh_token": plain})
+    res = client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain})
     assert res.status_code == 200, res.text
     out = res.json()
     assert out["profile_id"] == data["id"]
-    assert out["refresh_token"] != plain  # rotated, not re-issued
+    assert out["refresh_token"] is None  # cookie-only, never in JSON
+    cookie = res.headers["set-cookie"]
+    assert "jobmatch_refresh=" in cookie and plain not in cookie  # rotated
+    for attr in ("HttpOnly", "Secure", "SameSite=none", "Path=/auth"):
+        assert attr in cookie, cookie
     opened = client.get(
         f"/profile/{data['id']}", headers={"X-Profile-Token": out["access_token"]}
     )
@@ -81,11 +85,14 @@ def test_refresh_rotates_and_the_new_access_token_opens_the_profile(client, db, 
 
 def test_reusing_a_rotated_refresh_token_revokes_the_whole_family(client, db, refresh_on):
     _, plain = profile_with_refresh(client, db)
-    rotated = client.post("/auth/refresh", json={"refresh_token": plain}).json()
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 200
+    rotated_cookie = client.cookies.get("jobmatch_refresh")
+    assert rotated_cookie and rotated_cookie != plain
     # The old token showing up again means it was copied: kill the family.
-    assert client.post("/auth/refresh", json={"refresh_token": plain}).status_code == 401
+    client.cookies.clear()
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 401
     assert (
-        client.post("/auth/refresh", json={"refresh_token": rotated["refresh_token"]}).status_code
+        client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": rotated_cookie}).status_code
         == 401
     )
 
@@ -96,17 +103,17 @@ def test_expired_and_unknown_refresh_tokens_are_refused(client, db, refresh_on):
         {"expires_at": datetime.utcnow() - timedelta(seconds=1)}
     )
     db.commit()
-    assert client.post("/auth/refresh", json={"refresh_token": plain}).status_code == 401
-    assert client.post("/auth/refresh", json={"refresh_token": "nope"}).status_code == 401
-    assert client.post("/auth/refresh", json={"refresh_token": ""}).status_code == 401
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 401
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": "nope"}).status_code == 401
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": ""}).status_code == 401
 
 
 def test_refresh_logout_revokes_the_family(client, db, refresh_on):
     _, plain = profile_with_refresh(client, db)
-    assert client.post("/auth/refresh/logout", json={"refresh_token": plain}).status_code == 200
-    assert client.post("/auth/refresh", json={"refresh_token": plain}).status_code == 401
+    assert client.post("/auth/refresh/logout", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 200
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 401
     # Logging out twice (or with a made-up token) is not an error.
-    assert client.post("/auth/refresh/logout", json={"refresh_token": plain}).status_code == 200
+    assert client.post("/auth/refresh/logout", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 200
 
 
 def test_login_issues_a_refresh_token_only_when_enabled(client, db, monkeypatch):
@@ -124,6 +131,18 @@ def test_login_issues_a_refresh_token_only_when_enabled(client, db, monkeypatch)
     monkeypatch.setattr(auth_router, "REFRESH_TOKEN_ENABLED", True)
     on = client.post("/auth/login", json=body)
     assert on.status_code == 200, on.text
-    plain = on.json()["refresh_token"]
-    assert plain
-    assert client.post("/auth/refresh", json={"refresh_token": plain}).status_code == 200
+    assert on.json()["refresh_token"] is None  # cookie-only
+    assert "jobmatch_refresh=" in on.headers["set-cookie"]
+    # Browser flow: cookie jar + CSRF header, empty body.
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={}).status_code == 200
+
+
+def test_refresh_cookie_csrf_guard(client, db, refresh_on):
+    _, plain = profile_with_refresh(client, db)
+    client.cookies.set("jobmatch_refresh", plain)
+    # No custom header (cross-site form) and bad origin are refused.
+    assert client.post("/auth/refresh", json={}).status_code == 403
+    assert client.post("/auth/refresh", headers={
+        "X-Refresh-Request": "1", "Origin": "https://evil.example"}, json={}).status_code == 403
+    assert client.post("/auth/refresh", headers={
+        "X-Refresh-Request": "1", "Origin": "https://jobmatch-bd.pages.dev"}, json={}).status_code == 200

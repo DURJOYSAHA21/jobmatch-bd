@@ -56,7 +56,7 @@ function Privacy({ contact }) {
         <li>Your CV: the file you upload and its text, the CV you build in the editor, and the tailored copies you make, each with the text of the job it was made for.</li>
         <li>Your job tracking: jobs you save, apply to or hide, with your notes and dates.</li>
         <li>Security and limits: failed sign-in attempts with the IP address (kept 1 day), a count of emails we sent today, and a count of AI uses per day.</li>
-        <li>In your browser: your profile number, a sign-in token, your theme choice and whether you view jobs as a list or cards (local storage). No advertising or tracking cookies, and no analytics.</li>
+        <li>In your browser: your profile number, a sign-in token, your theme choice and whether you view jobs as a list or cards (local storage). One essential sign-in cookie (httpOnly, so page scripts cannot read it) keeps you signed in; no advertising or tracking cookies, and no analytics.</li>
       </ul>
 
       <H>Why</H>
