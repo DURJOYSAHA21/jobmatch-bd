@@ -71,10 +71,16 @@ export default function App() {
         setProfile(p);
         setEditing(false);
       })
-      .catch(() => {
-        // Unknown, or created before profiles had tokens: start fresh.
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem(TOKEN_KEY);
+      .catch((err) => {
+        // Only a definite 403/404 means the stored profile is gone. A
+        // network/5xx blip must not delete the token: keep it and retry
+        // on the next load instead of losing the profile for good.
+        if (err.status === 403 || err.status === 404) {
+          localStorage.removeItem(STORAGE_KEY);
+          localStorage.removeItem(TOKEN_KEY);
+        } else {
+          setAuthError("Can't reach the server right now. Your profile is saved on this device: reload to try again.");
+        }
       })
       .finally(() => setLoadingStoredProfile(false));
   }, []);

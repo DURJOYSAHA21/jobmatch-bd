@@ -22,6 +22,8 @@ _DB_FILE = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_DB_FILE.as_posix()}"
 os.environ["ADMIN_KEY"] = "test-admin-key"
 os.environ["SMTP_HOST"] = ""  # never send real email from tests
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"
+os.environ["EXPENSIVE_RATE_LIMIT_PER_MINUTE"] = "0"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -65,7 +67,7 @@ def client():
 @pytest.fixture()
 def seeded_client(client):
     """A test client with the 16 sample jobs loaded."""
-    assert client.post("/jobs/seed").json()["status"] == "seeded"
+    assert client.post("/jobs/seed", headers=ADMIN_HEADERS).json()["status"] == "seeded"
     return client
 
 

@@ -1,12 +1,22 @@
 import logging
+import re
 import threading
+import time
+from collections import defaultdict, deque
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import ADMIN_KEY, CORS_ORIGIN_REGEX, CORS_ORIGINS, CORS_ORIGINS_RAW
+from app.config import (
+    ADMIN_KEY,
+    CORS_ORIGIN_REGEX,
+    CORS_ORIGINS,
+    CORS_ORIGINS_RAW,
+    EXPENSIVE_RATE_LIMIT_PER_MINUTE,
+    RATE_LIMIT_PER_MINUTE,
+)
 from app.compliance import purge_scraped_jobs
 from app.database import SessionLocal
 from app.routers import account, auth, cv, insights, jobs, match, profile, shortlist, site
@@ -18,6 +28,34 @@ app = FastAPI(
     description="NLP-powered job discovery & matching for Bangladeshi job seekers.",
     version="0.1.0",
 )
+
+_rate_hits: dict = defaultdict(deque)
+_rate_lock = threading.Lock()
+_EXPENSIVE = re.compile(r"^/(auth/|jobs/fetch$|cv/\d+/(import|tailor)$)")
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    """Per-IP sliding-window cap; expensive routes tighter. In-memory, so
+    with N workers the effective cap is N x the configured one."""
+    expensive = bool(_EXPENSIVE.match(request.url.path))
+    limit = EXPENSIVE_RATE_LIMIT_PER_MINUTE if expensive else RATE_LIMIT_PER_MINUTE
+    if limit > 0:
+        key = (request.client.host if request.client else "", expensive)
+        now = time.monotonic()
+        with _rate_lock:
+            hits = _rate_hits[key]
+            while hits and hits[0] <= now - 60:
+                hits.popleft()
+            if len(hits) >= limit:
+                return JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests. Try again in a minute."},
+                    headers={"Retry-After": "60"},
+                )
+            hits.append(now)
+    return await call_next(request)
+
 
 app.add_middleware(
     CORSMiddleware,

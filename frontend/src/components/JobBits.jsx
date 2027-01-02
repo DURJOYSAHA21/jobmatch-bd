@@ -1,6 +1,6 @@
 // Pieces shared by the job card, the list row and All Jobs.
 import { JOB_TYPE_LABEL, WORK_MODE_LABEL } from "../filters";
-import { attribution, companyHue, companyInitial, postedAgo, shortLocation, sourceName } from "../jobmeta";
+import { attribution, companyHue, companyInitial, postedAgo, safeHttpUrl, shortLocation, sourceName } from "../jobmeta";
 import DeadlineBadge from "./DeadlineBadge";
 import Icon from "./Icon";
 
@@ -132,7 +132,7 @@ function ActionButton({ kind = "quiet", icon, pressedClass = "", className = "",
 
 // Apply and Tailor up front; marking applied, shortlisting and "Not interested" quieter beside them.
 export function JobActions({ job, status, onApplied, onShortlist, onNotInterested, onTailor, children }) {
-  const applyUrl = job.apply_url || job.source_url;
+  const applyUrl = safeHttpUrl(job.apply_url) || safeHttpUrl(job.source_url);
   const site = sourceName(applyUrl);
   const via = attribution(job);
   const shortlisted = status === "shortlisted";
@@ -142,7 +142,7 @@ export function JobActions({ job, status, onApplied, onShortlist, onNotIntereste
         <a
           href={applyUrl}
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
           className={`inline-flex items-center gap-1.5 text-xs transition-colors ${BTN.primary}`}
         >
           Apply{site ? ` on ${site}` : ""}

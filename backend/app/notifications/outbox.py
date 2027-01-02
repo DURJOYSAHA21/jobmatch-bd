@@ -25,12 +25,26 @@ ACCOUNT_EMAIL_HEADROOM = 80
 
 
 def send_counted(db: Session, to: str, subject: str, body: str, kind: str) -> bool:
-    """Send and record one email; kind is "account" or "digest". Commits."""
+    """Send and record one email; kind is "account" or "digest". Commits.
+
+    The row is reserved (insert + commit under a Postgres advisory lock)
+    before sending, so parallel senders cannot all pass the cap check;
+    a failed send deletes its reservation.
+    """
+    from sqlalchemy import text
+
     limit = EMAIL_DAILY_CAP + (ACCOUNT_EMAIL_HEADROOM if kind == "account" else 0)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext('email-quota'))"))
     if sent_today(db) >= limit:
+        db.rollback()
         return False
-    if not send_email(to, subject, body):
-        return False
-    db.add(models.SentEmail(kind=kind))
+    row = models.SentEmail(kind=kind)
+    db.add(row)
     db.commit()
+    db.refresh(row)
+    if not send_email(to, subject, body):
+        db.query(models.SentEmail).filter_by(id=row.id).delete()
+        db.commit()
+        return False
     return True

@@ -27,7 +27,9 @@ async function send(path, options = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(errorMessage(body, res.status));
+    const err = new Error(errorMessage(body, res.status));
+    err.status = res.status;
+    throw err;
   }
   return res;
 }
@@ -135,8 +137,8 @@ export const api = {
   tailorCV: (profileId, body) =>
     request(`/cv/${profileId}/tailor`, { method: "POST", body: JSON.stringify(body) }),
 
-  deleteAccount: (id) =>
-    request(`/profile/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE" }) }),
+  deleteAccount: (id, password = "") =>
+    request(`/profile/${id}`, { method: "DELETE", body: JSON.stringify({ confirm: "DELETE", password }) }),
 
   // The saved CV needs the profile token, so a plain <a href> can't fetch it:
   // download it as a blob and hand it to the browser.
@@ -150,11 +152,9 @@ export const api = {
     return request(`/profile/${id}/cv`, { method: "POST", body: form });
   },
 
-  seedJobs: () => request("/jobs/seed", { method: "POST" }),
-
   getJobCount: () => request("/jobs/count"),
 
-  getAllJobs: (filters = {}, limit = 500) => {
+  getAllJobs: (filters = {}, limit = 100) => {
     const query = filterQuery(filters, { withScore: false });
     return request(`/jobs?skip=0&limit=${limit}${query ? `&${query}` : ""}`);
   },

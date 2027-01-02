@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { attribution, companyInitial, postedAgo, shortLocation, sourceName } from "./jobmeta.js";
+import { attribution, companyInitial, postedAgo, safeHttpUrl, shortLocation, sourceName } from "./jobmeta.js";
 
 const NOW = new Date("2026-11-26T12:00:00Z");
 
@@ -91,4 +91,13 @@ test("bullets in a one-line posting go on their own lines", async () => {
   assert.equal(readableDescription("Intro. • First • Second"), "Intro.\n• First\n• Second");
   assert.equal(readableDescription("• Only"), "• Only");
   assert.equal(readableDescription(""), "");
+});
+
+test("only http(s) apply links are rendered", () => {
+  assert.equal(safeHttpUrl("https://example.com/apply"), "https://example.com/apply");
+  assert.equal(safeHttpUrl("javascript:alert(1)"), "");
+  assert.equal(safeHttpUrl("JaVaScRiPt:alert(1)"), "");
+  assert.equal(safeHttpUrl("data:text/html,x"), "");
+  assert.equal(safeHttpUrl("//example.com"), "");
+  assert.equal(safeHttpUrl(""), "");
 });

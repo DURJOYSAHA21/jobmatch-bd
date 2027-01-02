@@ -92,7 +92,10 @@ def _docx_text(data: bytes) -> str:
     for table in document.tables:
         for row in table.rows:
             lines.extend(cell.text for cell in row.cells)
-    return "\n".join(line for line in lines if line.strip())
+    text = "\n".join(line for line in lines if line.strip())
+    if len(text) > 200_000:
+        raise ValueError("This file has too much text to be a CV.")
+    return text
 
 
 SYSTEM_PROMPT = f"""You turn the text of a CV into JSON. Answer with one JSON object, nothing else.

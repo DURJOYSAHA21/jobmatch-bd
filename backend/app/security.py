@@ -12,6 +12,7 @@ Access checks.
 """
 import hashlib
 import secrets
+from datetime import datetime, timedelta
 
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
@@ -68,9 +69,12 @@ def token_opens_profile(profile: models.Profile, token: str, db: Session) -> boo
         return True
     # Looked up by the hash of a 256-bit random token, so the lookup's timing
     # can't help anyone guess a token.
+    # Sign-in tokens expire 30 days after creation, so a leaked token
+    # (e.g. from localStorage via XSS) does not work forever.
     return (
         db.query(models.LoginToken.id)
         .filter_by(profile_id=profile.id, token_hash=token_hash)
+        .filter(models.LoginToken.created_at >= datetime.utcnow() - timedelta(days=30))
         .first()
         is not None
     )

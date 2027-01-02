@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { todayInDhaka } from "../deadline";
 import { applicationHint } from "../filters";
-import { attribution, shortLocation, sourceName } from "../jobmeta";
+import { attribution, safeHttpUrl, shortLocation, sourceName } from "../jobmeta";
 import DeadlineBadge from "./DeadlineBadge";
 import Icon from "./Icon";
 import { CompanyAvatar } from "./JobBits";
@@ -142,7 +142,7 @@ function ApplicationCard({ entry, hint, onSave }) {
   const [notes, setNotes] = useState(entry.notes);
   const [nextStep, setNextStep] = useState(entry.next_step);
   const [open, setOpen] = useState(Boolean(entry.notes || entry.next_step || entry.next_step_date));
-  const applyUrl = job.apply_url || job.source_url;
+  const applyUrl = safeHttpUrl(job.apply_url) || safeHttpUrl(job.source_url);
   const site = sourceName(applyUrl);
   const via = attribution(job);
 

@@ -10,6 +10,7 @@ from app.config import MAX_CV_MB, MAX_TOTAL_CV_MB
 from app.database import get_db
 from app.job_filters import JobFilters
 from app.nlp.cv_parser import parse_cv
+from app.passwords import verify_password
 from app.security import require_profile_owner
 
 router = APIRouter(prefix="/profile", tags=["profile"])
@@ -48,6 +49,10 @@ def delete_account(
     """Delete the account and everything in it: CV, tracker, sign-ins (privacy policy)."""
     if payload.confirm != "DELETE":
         raise HTTPException(status_code=400, detail='Type DELETE to confirm')
+    # A stolen browser token alone must not delete the account: accounts
+    # with a password must re-enter it. Google-only accounts have none.
+    if profile.password_hash and not verify_password(payload.password, profile.password_hash):
+        raise HTTPException(status_code=403, detail="Enter your account password to delete the account")
     db.delete(profile)  # cascades: CV, tracker, login and email tokens
     db.commit()
     return {"status": "deleted"}
@@ -106,6 +111,8 @@ def upload_cv(
         )
     try:
         parsed = parse_cv(file_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Couldn't read this PDF. Is it damaged or password-protected?") from exc
 

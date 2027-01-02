@@ -20,7 +20,6 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
   const [showHidden, setShowHidden] = useState(false);
   const wide = useWide();
   const [error, setError] = useState(null);
-  const [seeding, setSeeding] = useState(false);
   const [view, setView] = useJobView();
 
   const load = async () => {
@@ -63,18 +62,6 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
     }
   };
 
-  const handleSeed = async () => {
-    setSeeding(true);
-    try {
-      await api.seedJobs();
-      await load();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   const handleShortlist = async (jobId, status) => {
     setShortlistMap((m) => ({ ...m, [jobId]: status }));
     try {
@@ -110,25 +97,10 @@ export default function JobFeed({ profile, onProfileChange, onTailor, onOpenAppl
             {error.startsWith("No open") ? "Every job's deadline has passed" : "No jobs loaded yet"}
           </p>
           <p className="text-sm text-muted max-w-md">
-            New jobs are added automatically every few days. Check back soon, or load sample data to try the matching engine.
+            New jobs are added automatically every few days. Check back soon.
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row gap-3">
-          {/* Samples only load into an empty database, so hide this when jobs exist but have closed. */}
-          {!error.startsWith("No open") && (
-            <button
-              type="button"
-              onClick={handleSeed}
-              disabled={seeding}
-              className="text-sm px-5 py-2.5 rounded-card border border-line
-                         text-muted hover:text-ink hover:border-ink
-                         transition-colors disabled:opacity-50"
-            >
-              {seeding ? "Loading..." : "Load sample jobs"}
-            </button>
-          )}
-        </div>
       </div>
     );
   }
