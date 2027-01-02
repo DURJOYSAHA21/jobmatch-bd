@@ -1,0 +1,74 @@
+# TEMPLATE ONLY (.txt on purpose): this file does not run.
+#
+# To enable: set the secrets listed in docs/operations/backup.md, then
+# copy this file to .github/workflows/backup.yml in a normal commit and
+# run it once by hand (Actions -> Backup (manual) -> Run workflow).
+# It stays manual-only: add a schedule only after a restore drill passes.
+name: Backup (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Dump and encrypt the database
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          test -n "$DATABASE_URL" || { echo "DATABASE_URL secret is not set"; exit 1; }
+          test -n "$BACKUP_PASSPHRASE" || { echo "BACKUP_PASSPHRASE secret is not set"; exit 1; }
+          # Neon may be newer than the runner's pg_dump; install the client
+          # tools and fail loudly rather than producing a partial dump.
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client gnupg
+          name="jobmatch-$(date -u +%F-%H%M).dump"
+          pg_dump --format=custom --no-owner --dbname="$DATABASE_URL" --file="$name"
+          gzip "$name"
+          test "$(wc -c < "$name.gz")" -gt 1000 || { echo "dump looks empty"; exit 1; }
+          # The dump holds users' CVs: encrypt before it leaves this runner.
+          printf '%s' "$BACKUP_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback \
+            --passphrase-fd 0 --symmetric --cipher-algo AES256 \
+            --output "$name.gz.gpg" "$name.gz"
+          rm -f "$name.gz"
+          echo "BACKUP_FILE=$name.gz.gpg" >> "$GITHUB_ENV"
+          ls -lh "$name.gz.gpg"
+
+      # Default destination: a short-lived workflow artifact. Anyone with
+      # repo Actions access can download it, hence the encryption above.
+      - name: Upload encrypted backup (7-day artifact)
+        if: ${{ vars.BACKUP_S3_BUCKET == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 7
+          if-no-files-found: error
+
+      # Preferred destination when configured: S3-compatible object
+      # storage (e.g. Cloudflare R2). Set variable BACKUP_S3_BUCKET and
+      # BACKUP_S3_ENDPOINT, plus secrets AWS_ACCESS_KEY_ID and
+      # AWS_SECRET_ACCESS_KEY. Add a lifecycle rule there (e.g. 30 days).
+      - name: Upload encrypted backup to object storage
+        if: ${{ vars.BACKUP_S3_BUCKET != '' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          BACKUP_S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+          BACKUP_S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "$BACKUP_FILE" "s3://$BACKUP_S3_BUCKET/$BACKUP_FILE" \
+            --endpoint-url "$BACKUP_S3_ENDPOINT"
+          echo "uploaded $BACKUP_FILE"

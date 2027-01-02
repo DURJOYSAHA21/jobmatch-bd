@@ -1,5 +1,9 @@
 // Cloudflare Workers static assets: serves the Vite build (dist/) with no server code.
-// Deploy command on Cloudflare: npx wrangler deploy (root directory: frontend).
+// Dashboard settings + env vars: docs/operations/cloudflare-workers.md.
+// Workers Builds: root directory frontend, build `npm run build`,
+// deploy `npx --yes wrangler@4 deploy` (major-pinned; a bare
+// `npx wrangler deploy` would take whatever version is newest).
+// The dashboard Worker name must match "name" below.
 {
   "name": "jobmatch-bd",
   "compatibility_date": "2026-12-01",

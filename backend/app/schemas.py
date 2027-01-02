@@ -84,6 +84,20 @@ class GoogleLoginOut(ProfileCreatedOut):
     # True when this sign-in created a brand-new, empty profile, so the
     # frontend can ask for a CV next.
     is_new: bool
+    # Phase-2 refresh token, only when REFRESH_TOKEN_ENABLED is on
+    # (docs/operations/token-phase2.md). Null today; the frontend
+    # must not store it until the httpOnly-cookie work is done.
+    refresh_token: str | None = None
+
+
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(max_length=200)
+
+
+class RefreshOut(BaseModel):
+    profile_id: int
+    access_token: str
+    refresh_token: str
 
 
 # ---------- Email/password accounts (routers/account.py) ----------

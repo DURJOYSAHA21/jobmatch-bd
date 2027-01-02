@@ -256,7 +256,10 @@ Step-by-step guide: **[DEPLOY.md](DEPLOY.md)**. Two zero-cost setups:
   Postgres), with nightly backups (`deploy/backup.sh`), when Oracle has free capacity.
 - **Frontend:** `frontend/` on Cloudflare Pages, with `VITE_API_URL` set to the API's address.
 - **Uptime:** `.github/workflows/uptime.yml` checks the API every 6 hours.
-- **Load test:** `backend/loadtest/locustfile.py` (Locust), against a staging copy only.
+- **Load test:** `backend/loadtest/locustfile.py` (Locust) or `backend/loadtest/k6.js` (k6,
+  with a production-host guard), against a staging copy only.
+- **Operations runbooks:** `docs/operations/` (backups, monitoring, Cloudflare Workers,
+  token phase 2).
 
 ## Known limitations
 

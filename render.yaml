@@ -11,10 +11,24 @@ services:
     region: singapore
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
-    healthCheckPath: /
+    # Liveness only (no database): a Neon wake-up must not restart the API.
+    # Readiness with the database is /readyz (uptime checks use that).
+    healthCheckPath: /healthz
     envVars:
       - key: WEB_CONCURRENCY
         value: "1"
+      # Who may set X-Forwarded-For/-Proto (uvicorn --proxy-headers in
+      # backend/Dockerfile): loopback + private ranges (Render's proxy
+      # reaches the container over its private network) and Cloudflare's
+      # published ranges (https://www.cloudflare.com/ips - re-check when
+      # editing; they change rarely). Never "*": that would let any
+      # visitor spoof their IP and defeat the per-IP rate limits.
+      - key: FORWARDED_ALLOW_IPS
+        value: "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10,fd00::/8,173.245.48.0/20,103.21.244.0/22,103.22.200.0/22,103.31.4.0/22,141.101.64.0/18,108.162.192.0/18,190.93.240.0/20,188.114.96.0/20,197.234.240.0/22,198.41.128.0/17,162.158.0.0/15,104.16.0.0/13,104.24.0.0/14,172.64.0.0/13,131.0.72.0/22,2400:cb00::/32,2606:4700::/32,2803:f800::/32,2405:b500::/32,2405:8100::/32,2a06:98c0::/29,2c0f:f248::/32"
+      # Refresh-token phase 2 stays OFF until the cookie work in
+      # docs/operations/token-phase2.md is done and verified live.
+      - key: REFRESH_TOKEN_ENABLED
+        value: "false"
       # Brevo's free plan sends 300 a day; account emails get 80 more than this cap.
       - key: EMAIL_DAILY_CAP
         value: "200"
@@ -38,4 +52,7 @@ services:
         sync: false
       # Optional AI (CV import and tailoring). Turn on Groq's Zero Data Retention first (DEPLOY.md 6b).
       - key: LLM_API_KEY
+        sync: false
+      # Optional Sentry error tracking (docs/operations/monitoring.md).
+      - key: SENTRY_DSN
         sync: false

@@ -14,10 +14,17 @@ from sqlalchemy.orm import Session
 
 from app import models, schemas
 from app.accounts import normalize_email, release_unverified_claim
-from app.config import GOOGLE_CLIENT_ID
+from app.config import GOOGLE_CLIENT_ID, REFRESH_TOKEN_ENABLED
 from app.database import get_db
 from app.google_auth import GoogleAuthError, verify_google_credential
-from app.security import hash_token, new_login_token, token_opens_profile
+from app.security import (
+    hash_token,
+    new_login_token,
+    new_refresh_token,
+    revoke_refresh_token,
+    rotate_refresh_token,
+    token_opens_profile,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -80,6 +87,7 @@ def google_login(
         profile.name = (claims.get("name") or "")[:200]
     db.flush()  # assigns profile.id for a new profile
     token = new_login_token(profile, db)
+    refresh_plain = new_refresh_token(profile, db) if REFRESH_TOKEN_ENABLED else None
     db.commit()
     db.refresh(profile)
 
@@ -87,6 +95,7 @@ def google_login(
         **schemas.ProfileOut.model_validate(profile).model_dump(),
         access_token=token,
         is_new=is_new,
+        refresh_token=refresh_plain,
     )
 
 
@@ -96,4 +105,33 @@ def logout(x_profile_token: str = Header(default=""), db: Session = Depends(get_
     if x_profile_token:
         db.query(models.LoginToken).filter_by(token_hash=hash_token(x_profile_token)).delete()
         db.commit()
+    return {"status": "signed_out"}
+
+
+@router.post("/refresh", response_model=schemas.RefreshOut)
+def refresh(payload: schemas.RefreshIn, db: Session = Depends(get_db)):
+    """
+    Phase-2 foundation (docs/operations/token-phase2.md): rotate a
+    refresh token and return a fresh access token. 404 while
+    REFRESH_TOKEN_ENABLED is off, so today's sign-in is unchanged.
+    """
+    if not REFRESH_TOKEN_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+    rotated = rotate_refresh_token(db, payload.refresh_token)
+    if rotated is None:
+        raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
+    profile, refresh_plain = rotated
+    access_plain = new_login_token(profile, db)
+    db.commit()
+    return schemas.RefreshOut(
+        profile_id=profile.id, access_token=access_plain, refresh_token=refresh_plain
+    )
+
+
+@router.post("/refresh/logout")
+def refresh_logout(payload: schemas.RefreshIn, db: Session = Depends(get_db)):
+    """Revoke this device's refresh family. 404 while the flag is off."""
+    if not REFRESH_TOKEN_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+    revoke_refresh_token(db, payload.refresh_token)
     return {"status": "signed_out"}

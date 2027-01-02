@@ -146,6 +146,13 @@ def cleanup(db: Session) -> dict:
     db.query(models.LoginToken).filter(
         models.LoginToken.created_at < now - timedelta(days=30)
     ).delete()
+    # Expired refresh tokens only: revoked-but-unexpired rows stay, so
+    # presenting one again is still recognised as reuse (app/security.py).
+    refresh = (
+        db.query(models.RefreshToken)
+        .filter(models.RefreshToken.expires_at < now)
+        .delete()
+    )
     attempts = (
         db.query(models.LoginAttempt)
         .filter(models.LoginAttempt.created_at < now - timedelta(days=1))
@@ -169,4 +176,5 @@ def cleanup(db: Session) -> dict:
         else:
             db.delete(profile)
     db.commit()
-    return {"old_tokens": tokens, "old_login_attempts": attempts, "unverified_accounts": len(stale)}
+    return {"old_tokens": tokens, "old_login_attempts": attempts,
+            "unverified_accounts": len(stale), "expired_refresh_tokens": refresh}

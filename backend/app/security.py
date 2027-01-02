@@ -12,13 +12,14 @@ Access checks.
 """
 import hashlib
 import secrets
+import uuid
 from datetime import datetime, timedelta
 
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app import models
-from app.config import ADMIN_KEY
+from app.config import ADMIN_KEY, REFRESH_TOKEN_DAYS
 from app.database import get_db
 
 
@@ -94,3 +95,78 @@ def require_profile_owner(
 ) -> models.Profile:
     """Dependency for routes with {profile_id} in the path."""
     return get_owned_profile(profile_id, x_profile_token, db)
+
+
+# ---------- Refresh tokens (phase 2, behind REFRESH_TOKEN_ENABLED) ----------
+# See docs/operations/token-phase2.md. These helpers are only reached
+# when the flag is on; with it off, sign-in is exactly as before.
+
+def new_refresh_token(
+    profile: models.Profile, db: Session, family_id: str | None = None
+) -> str:
+    """Create a refresh token (a new family unless rotating); caller commits."""
+    token, token_hash = new_profile_token()
+    db.add(
+        models.RefreshToken(
+            profile_id=profile.id,
+            token_hash=token_hash,
+            family_id=family_id or uuid.uuid4().hex,
+            expires_at=datetime.utcnow() + timedelta(days=REFRESH_TOKEN_DAYS),
+        )
+    )
+    return token
+
+
+def _revoke_refresh_family(db: Session, family_id: str, now: datetime) -> None:
+    (
+        db.query(models.RefreshToken)
+        .filter_by(family_id=family_id)
+        .filter(models.RefreshToken.revoked_at.is_(None))
+        .update({"revoked_at": now}, synchronize_session=False)
+    )
+
+
+def rotate_refresh_token(
+    db: Session, token: str
+) -> tuple[models.Profile, str] | None:
+    """
+    Exchange a refresh token for (profile, new refresh token); caller
+    commits. None for an unknown or expired token. Presenting an
+    already-rotated (revoked) token revokes the whole family first:
+    the token was copied, so every device in that family must sign in
+    again. That commit happens here, so the revocation survives the
+    401 the caller is about to return.
+    """
+    if not token:
+        return None
+    row = (
+        db.query(models.RefreshToken)
+        .filter_by(token_hash=hash_token(token))
+        .first()
+    )
+    if row is None:
+        return None
+    now = datetime.utcnow()
+    if row.revoked_at is not None:
+        _revoke_refresh_family(db, row.family_id, now)
+        db.commit()
+        return None
+    if row.expires_at < now:
+        return None
+    row.revoked_at = now
+    db.flush()
+    return row.profile, new_refresh_token(row.profile, db, family_id=row.family_id)
+
+
+def revoke_refresh_token(db: Session, token: str) -> None:
+    """Sign out one device: revoke its whole refresh family. Commits."""
+    if not token:
+        return
+    row = (
+        db.query(models.RefreshToken)
+        .filter_by(token_hash=hash_token(token))
+        .first()
+    )
+    if row is not None:
+        _revoke_refresh_family(db, row.family_id, datetime.utcnow())
+        db.commit()

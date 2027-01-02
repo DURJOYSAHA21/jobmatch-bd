@@ -1224,3 +1224,38 @@ Still for the operator: set `CONTACT_EMAIL` on Render, or the policy has no addr
 ### Tested
 
 - `npm test`: 55 passed; `npm run build` works. No backend change.
+
+---
+
+## Step 33: Remaining hardening and operations fixes (2027-01-02)
+
+### Why
+
+Leftovers from the production review that code and docs could fix
+without dashboard access: the API trusted no proxy on Render (per-IP
+limits saw the proxy, not the visitor), health checks had no standard
+liveness/readiness split, and backups, monitoring, the Workers
+dashboard and token phase 2 had no written-down setup.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `render.yaml` | `healthCheckPath: /healthz`; `FORWARDED_ALLOW_IPS` = loopback + private ranges + Cloudflare's published IPv4/IPv6 ranges (never `*`); `REFRESH_TOKEN_ENABLED=false`; optional `SENTRY_DSN` slot |
+| `backend/app/main.py` | `GET /healthz` (liveness, no database, no config details) and `GET /readyz` (database check, 503 when unreachable); `/` and `/health/ready` keep working |
+| `docker-compose.yml` | Docker healthcheck uses `/healthz`. The uptime workflow still checks `/health/ready` (kept working); switching it to `/readyz` is a one-line manual edit, since the GitHub integration cannot edit workflow files |
+| `docs/operations/` | New runbooks: backups (+ manual-only encrypted workflow template `backup-workflow.yml.txt` and its secrets), UptimeRobot/Sentry monitoring, Cloudflare Workers dashboard, token phase 2 |
+| `frontend/wrangler.jsonc`, `frontend/package.json` | Dashboard deploy settings in comments; `deploy:cf` scripts pinned to the Wrangler 4 major line (an exact pin needs the lockfile update described in the runbook) |
+| `backend/loadtest/k6.js` | k6 version of the Locust checks (p95 < 500 ms) with a guard that refuses production-looking hosts |
+| Refresh-token foundation | `refresh_tokens` table + migration 0011, rotation with reuse-revokes-family in `app/security.py`, `POST /auth/refresh` + `/auth/refresh/logout`, issuance in sign-in answers — all behind `REFRESH_TOKEN_ENABLED` (default off), so current sign-in is unchanged. Cookie transport, CSRF, short access tokens and the frontend work are deferred in `docs/operations/token-phase2.md` |
+| `backend/tests/test_health_and_refresh.py` | Health probes (incl. database-down 503 with liveness still up) and refresh rotation/reuse/expiry/logout/flag-off/issuance |
+
+### Tested
+
+- New tests above; full verification is CI on the pull request
+  (backend pytest + frontend test/build), since this change was made
+  through the GitHub API without a local checkout.
+- Not done here (needs a human in the dashboards): enabling the backup
+  workflow and its secrets, creating UptimeRobot monitors and Sentry
+  projects, checking the Workers Builds settings, and the token
+  phase-2 cookie work. Each runbook lists its steps and checks.
