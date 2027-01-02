@@ -115,6 +115,9 @@ class Profile(Base):
     login_tokens: Mapped[list["LoginToken"]] = relationship(
         back_populates="profile", cascade="all, delete-orphan"
     )
+    refresh_tokens: Mapped[list["RefreshToken"]] = relationship(
+        back_populates="profile", cascade="all, delete-orphan"
+    )
     cv: Mapped["CVFile | None"] = relationship(
         back_populates="profile", cascade="all, delete-orphan", uselist=False
     )
@@ -172,6 +175,29 @@ class LoginToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     profile: Mapped["Profile"] = relationship(back_populates="login_tokens")
+
+
+class RefreshToken(Base):
+    """
+    Phase-2 refresh token (docs/operations/token-phase2.md), one family
+    per sign-in/device. Only the SHA-256 is stored, like LoginToken.
+    Rotating revokes the presented row and issues the next in the same
+    family; presenting a revoked row revokes the whole family (reuse
+    means the token was copied). Unused while REFRESH_TOKEN_ENABLED is
+    off, which is the default.
+    """
+
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    profile_id: Mapped[int] = mapped_column(ForeignKey("profiles.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    family_id: Mapped[str] = mapped_column(String(36), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+    profile: Mapped["Profile"] = relationship(back_populates="refresh_tokens")
 
 
 class Shortlist(Base):

@@ -132,11 +132,20 @@ def health_check():
     }
 
 
+@app.get("/healthz")
+def healthz():
+    """Liveness only: no database, no config details. Render and Docker
+    restart on this, so it must stay cheap and not flap with Neon."""
+    return {"status": "ok"}
+
+
 @app.get("/health/ready")
+@app.get("/readyz")
 def readiness():
     """
-    Health with the database: what the uptime workflow checks. "/" stays the cheap check
-    Render restarts on, so a slow database wake-up (Neon sleeps too) never restarts the API.
+    Health with the database: what the uptime workflow checks. "/healthz" stays
+    the cheap check Render restarts on, so a slow database wake-up (Neon sleeps
+    too) never restarts the API. "/health/ready" is the old name, kept working.
     """
     try:
         db = SessionLocal()
