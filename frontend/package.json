@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "test": "node --test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "deploy:cf": "npm run build && npx --yes wrangler@4 deploy",
+    "deploy:cf:check": "npm run build && npx --yes wrangler@4 deploy --dry-run"
   },
   "dependencies": {
     "react": "^18.3.1",

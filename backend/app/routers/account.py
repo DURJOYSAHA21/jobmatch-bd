@@ -22,11 +22,11 @@ from app.accounts import (
     release_unverified_claim,
     valid_email,
 )
-from app.config import SITE_URL
+from app.config import REFRESH_TOKEN_ENABLED, SITE_URL
 from app.database import SessionLocal, get_db
 from app.notifications.outbox import send_counted
 from app.passwords import hash_password, verify_password
-from app.security import new_login_token, token_opens_profile
+from app.security import new_login_token, new_refresh_token, token_opens_profile
 
 router = APIRouter(prefix="/auth", tags=["account"])
 
@@ -50,10 +50,15 @@ def _email_or_422(raw: str) -> str:
 
 def _logged_in(db: Session, profile: models.Profile, is_new: bool = False) -> schemas.GoogleLoginOut:
     token = new_login_token(profile, db)
+    # Phase 2 only (docs/operations/token-phase2.md): null while off.
+    refresh_plain = new_refresh_token(profile, db) if REFRESH_TOKEN_ENABLED else None
     db.commit()
     db.refresh(profile)
     return schemas.GoogleLoginOut(
-        **schemas.ProfileOut.model_validate(profile).model_dump(), access_token=token, is_new=is_new
+        **schemas.ProfileOut.model_validate(profile).model_dump(),
+        access_token=token,
+        is_new=is_new,
+        refresh_token=refresh_plain,
     )
 
 
