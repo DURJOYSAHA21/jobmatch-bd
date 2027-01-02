@@ -26,6 +26,16 @@ const SITES = [
   ["glassdoor.com", "Glassdoor"],
 ];
 
+/** Only http(s) links may be rendered as hrefs; anything else becomes "". */
+export function safeHttpUrl(url) {
+  try {
+    const parsed = new URL((url || "").trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "";
+  } catch {
+    return "";
+  }
+}
+
 export function sourceName(url) {
   let host;
   try {
@@ -50,9 +60,10 @@ const NAMED_SOURCES = {
 
 export function attribution(job) {
   const named = NAMED_SOURCES[job.source];
-  if (named) return { name: named[0], url: job.source_attribution_url || named[1] };
+  if (named) return { name: named[0], url: safeHttpUrl(job.source_attribution_url) || named[1] };
   if (/^(greenhouse|lever|ashby):/.test(job.source || "") && job.source_attribution_url) {
-    return { name: `${job.company} careers`, url: job.source_attribution_url };
+    const url = safeHttpUrl(job.source_attribution_url);
+    return url ? { name: `${job.company} careers`, url } : null;
   }
   return null;
 }

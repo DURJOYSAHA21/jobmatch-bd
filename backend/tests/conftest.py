@@ -65,7 +65,7 @@ def client():
 @pytest.fixture()
 def seeded_client(client):
     """A test client with the 16 sample jobs loaded."""
-    assert client.post("/jobs/seed").json()["status"] == "seeded"
+    assert client.post("/jobs/seed", headers=ADMIN_HEADERS).json()["status"] == "seeded"
     return client
 
 

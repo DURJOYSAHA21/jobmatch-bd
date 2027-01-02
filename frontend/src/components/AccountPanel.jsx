@@ -208,6 +208,7 @@ export default function AccountPanel({
 export function DeleteAccount({ profileId, onDeleted }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
@@ -222,7 +223,7 @@ export function DeleteAccount({ profileId, onDeleted }) {
     setBusy(true);
     setError(null);
     try {
-      await api.deleteAccount(profileId);
+      await api.deleteAccount(profileId, password);
       onDeleted();
     } catch (err) {
       setError(err.message);
@@ -235,6 +236,7 @@ export function DeleteAccount({ profileId, onDeleted }) {
         This deletes your profile, CV and application tracker for good. Type <b>DELETE</b> to confirm.
       </p>
       <input value={typed} onChange={(e) => setTyped(e.target.value)} className={inputClass} aria-label="Type DELETE to confirm" />
+      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} aria-label="Account password, if you set one" placeholder="Account password (if you set one)" autoComplete="current-password" />
       {error && <p className="text-xs text-coral">{error}</p>}
       <div className="flex gap-3">
         <button type="button" disabled={typed !== "DELETE" || busy} onClick={remove} className="text-xs font-semibold text-coral disabled:opacity-40">

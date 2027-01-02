@@ -27,7 +27,7 @@ SEED_CSV_PATH = Path(__file__).resolve().parent.parent / "seed_data" / "jobs_see
 def list_jobs(
     filters: JobFilters = Depends(filter_params),
     skip: int = Query(0, ge=0),
-    limit: int = Query(500, ge=1, le=1000),
+    limit: int = Query(50, ge=1, le=100),
     include_closed: bool = Query(False, description="Also list jobs whose deadline has passed."),
     db: Session = Depends(get_db),
 ):
@@ -94,10 +94,10 @@ def get_job(job_id: int, db: Session = Depends(get_db)):
     return job
 
 
-@router.post("/seed")
+@router.post("/seed", dependencies=[Depends(require_admin)])
 def seed_jobs(db: Session = Depends(get_db)):
     """
-    Dev/demo utility: loads the sample postings in seed_data/jobs_seed.csv
+    Admin only. Dev/demo utility: loads the sample postings in seed_data/jobs_seed.csv
     into the database. These are hand-written sample postings for
     development — NOT scraped data. Swap this out for a real, permitted
     source before treating this as production data (see README "Data

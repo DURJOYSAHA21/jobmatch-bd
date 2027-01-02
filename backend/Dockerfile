@@ -28,4 +28,4 @@ EXPOSE 8000
 ENTRYPOINT ["./docker-entrypoint.sh"]
 # PORT and WEB_CONCURRENCY: Render sets PORT and needs 1 worker in 512 MB
 # (render.yaml); docker-compose leaves both unset (port 8000, 2 workers).
-CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips '*'"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --proxy-headers --forwarded-allow-ips ${FORWARDED_ALLOW_IPS:-127.0.0.1}"]

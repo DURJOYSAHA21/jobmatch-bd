@@ -143,6 +143,9 @@ def cleanup(db: Session) -> dict:
     now = datetime.utcnow()
     week_ago = now - timedelta(days=7)
     tokens = db.query(models.EmailToken).filter(models.EmailToken.created_at < week_ago).delete()
+    db.query(models.LoginToken).filter(
+        models.LoginToken.created_at < now - timedelta(days=30)
+    ).delete()
     attempts = (
         db.query(models.LoginAttempt)
         .filter(models.LoginAttempt.created_at < now - timedelta(days=1))

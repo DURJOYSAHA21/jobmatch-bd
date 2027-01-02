@@ -72,7 +72,7 @@ def get_matches(
         if db.query(models.Job).count():
             detail = "No open jobs in the database right now: every job's deadline has passed. Fetch more jobs."
         else:
-            detail = "No jobs in the database yet — call POST /jobs/seed first."
+            detail = "No jobs in the database yet."
         raise HTTPException(status_code=404, detail=detail)
 
     # Filter before scoring: scoring is the slow part.

@@ -124,6 +124,7 @@ class ResetPasswordIn(TokenIn):
 
 class DeleteAccountIn(BaseModel):
     confirm: str
+    password: str = ""
 
 
 class CVParseOut(BaseModel):
@@ -160,6 +161,16 @@ class JobOut(BaseModel):
     @classmethod
     def _clean_title(cls, value: str) -> str:
         return jobclean.clean_title(value)
+
+    @field_validator("source_url", "apply_url", "source_attribution_url", mode="after")
+    @classmethod
+    def _safe_url(cls, value: str) -> str:
+        # Feed data is untrusted: only http(s) links may reach the browser,
+        # never javascript:/data: hrefs (stored XSS on click).
+        from urllib.parse import urlparse
+
+        value = (value or "").strip()
+        return value if urlparse(value).scheme in ("http", "https") else ""
 
     @field_validator("company", "location", mode="after")
     @classmethod

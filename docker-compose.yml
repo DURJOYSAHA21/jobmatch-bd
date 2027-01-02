@@ -24,6 +24,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+psycopg2://jobmatch:${POSTGRES_PASSWORD}@postgres:5432/jobmatch
+      # Only the Caddy container (private Docker network) may set X-Forwarded-For.
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-172.16.0.0/12}
     depends_on:
       postgres:
         condition: service_healthy
