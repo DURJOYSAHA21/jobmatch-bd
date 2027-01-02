@@ -162,3 +162,28 @@ def test_delete_account_needs_password_when_one_is_set(client, db):
     res = client.request("DELETE", f"/profile/{p['id']}",
                          json={"confirm": "DELETE", "password": "correct horse battery"}, headers=auth(p))
     assert res.status_code == 200
+
+
+def test_pdf_page_cap(monkeypatch):
+    import sys
+    import types
+
+    import pytest
+
+    from app.nlp.cv_parser import extract_text_from_pdf
+
+    class Page:
+        def extract_text(self):
+            return "x"
+
+    class FakePDF:
+        pages = [Page()] * 11
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    fake = types.SimpleNamespace(open=lambda _: FakePDF())
+    monkeypatch.setitem(sys.modules, "pdfplumber", fake)
+    with pytest.raises(ValueError, match="more than 10 pages"):
+        extract_text_from_pdf(b"%PDF-fake")

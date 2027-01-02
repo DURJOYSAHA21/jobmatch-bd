@@ -22,6 +22,8 @@ _DB_FILE = Path(tempfile.mkdtemp()) / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{_DB_FILE.as_posix()}"
 os.environ["ADMIN_KEY"] = "test-admin-key"
 os.environ["SMTP_HOST"] = ""  # never send real email from tests
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"
+os.environ["EXPENSIVE_RATE_LIMIT_PER_MINUTE"] = "0"
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 

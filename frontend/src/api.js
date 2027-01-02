@@ -27,7 +27,9 @@ async function send(path, options = {}) {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(errorMessage(body, res.status));
+    const err = new Error(errorMessage(body, res.status));
+    err.status = res.status;
+    throw err;
   }
   return res;
 }

@@ -66,6 +66,8 @@ def get_matches(
         db.query(models.Job)
         .options(undefer(models.Job.embedding))
         .filter(open_jobs_filter())
+        .order_by(models.Job.created_at.desc())
+        .limit(1000)  # scoring cap: newest 1000 open jobs
         .all()
     )
     if not jobs:

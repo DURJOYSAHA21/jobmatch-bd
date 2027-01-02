@@ -15,4 +15,7 @@ test("the content security policy allows index.html's inline script", () => {
     assert.ok(csp.includes(`'sha256-${hash}'`), `add 'sha256-${hash}' to script-src in vercel.json`);
   }
   assert.ok(csp.includes("https://accounts.google.com/gsi/client"), "Google sign-in needs its script");
+  // Cloudflare Pages serves public/_headers instead of vercel.json: same CSP.
+  const cf = readFileSync(new URL("../public/_headers", import.meta.url), "utf8");
+  assert.ok(cf.includes(`Content-Security-Policy: ${csp}`), "public/_headers CSP must match vercel.json");
 });

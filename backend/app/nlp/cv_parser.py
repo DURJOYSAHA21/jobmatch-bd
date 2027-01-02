@@ -20,13 +20,25 @@ _EDUCATION_PATTERNS = [
 ]
 
 
+MAX_PDF_PAGES = 10
+MAX_PDF_CHARS = 200_000
+
+
 def extract_text_from_pdf(file_bytes: bytes) -> str:
+    """Text of a CV PDF, capped: a crafted small PDF must not expand into
+    unbounded pages/text (CPU/memory DoS). Raises ValueError over the cap."""
     import pdfplumber
 
     text_parts = []
+    total = 0
     with pdfplumber.open(io.BytesIO(file_bytes)) as pdf:
+        if len(pdf.pages) > MAX_PDF_PAGES:
+            raise ValueError(f"This PDF has more than {MAX_PDF_PAGES} pages. Upload a shorter CV.")
         for page in pdf.pages:
             page_text = page.extract_text() or ""
+            total += len(page_text)
+            if total > MAX_PDF_CHARS:
+                raise ValueError("This PDF has too much text to be a CV.")
             text_parts.append(page_text)
     return "\n".join(text_parts)
 

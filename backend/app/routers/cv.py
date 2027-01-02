@@ -261,6 +261,33 @@ def _unique_title(db: Session, profile_id: int, title: str) -> str:
     return unique
 
 
+def _reserve_ai(db: Session, kind: str, profile_id: int, per_day: int):
+    """Reserve one AI call before making it, or None if quota is full.
+
+    Counting then calling races: parallel requests all pass the count.
+    Reserving (insert + commit under a Postgres advisory lock) makes the
+    count include in-flight calls; the caller deletes the row on failure.
+    """
+    from sqlalchemy import text
+
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:k))"), {"k": f"ai:{kind}"})
+    if _ai_calls_today(db, kind, profile_id) >= per_day or _ai_calls_today(db, kind) >= AI_GLOBAL_DAILY_CAP:
+        db.rollback()
+        return None
+    row = models.AIUsage(profile_id=profile_id, kind=kind)
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def _release_ai(db: Session, row) -> None:
+    if row is not None:
+        db.query(models.AIUsage).filter_by(id=row.id).delete()
+        db.commit()
+
+
 def _ai_calls_today(db: Session, kind: str, profile_id: int | None = None) -> int:
     midnight = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     query = db.query(models.AIUsage).filter(models.AIUsage.kind == kind, models.AIUsage.created_at >= midnight)
@@ -300,21 +327,19 @@ def import_cv(
         reason = "no_ai"
     elif profile.ai_consent_at is None:
         reason = "no_consent"
-    elif (
-        _ai_calls_today(db, "import", profile.id) >= AI_IMPORTS_PER_DAY
-        or _ai_calls_today(db, "import") >= AI_GLOBAL_DAILY_CAP
-    ):
-        reason = "quota"
     else:
-        try:
-            structured = cvimport.structure(text)
-        except llm.Unavailable as exc:
-            logger.warning("AI import failed (%s): %s", exc.kind, exc)
-            reason, ai_error = "ai_failed", exc.kind
+        reservation = _reserve_ai(db, "import", profile.id, AI_IMPORTS_PER_DAY)
+        if reservation is None:
+            reason = "quota"
         else:
-            db.add(models.AIUsage(profile_id=profile.id, kind="import"))
-            db.commit()
-            return ImportOut(data=structured, ai_used=True, reason="")
+            try:
+                structured = cvimport.structure(text)
+            except llm.Unavailable as exc:
+                _release_ai(db, reservation)
+                logger.warning("AI import failed (%s): %s", exc.kind, exc)
+                reason, ai_error = "ai_failed", exc.kind
+            else:
+                return ImportOut(data=structured, ai_used=True, reason="")
     return ImportOut(data=from_raw_text(text), ai_used=False, reason=reason, ai_error=ai_error)
 
 
@@ -417,19 +442,17 @@ def tailor_cv(body: TailorIn, profile: models.Profile = Depends(require_profile_
         reason = "no_ai"
     elif profile.ai_consent_at is None:
         reason = "no_consent"
-    elif (
-        _ai_calls_today(db, "tailor", profile.id) >= AI_TAILORS_PER_DAY
-        or _ai_calls_today(db, "tailor") >= AI_GLOBAL_DAILY_CAP
-    ):
-        reason = "quota"
     else:
-        try:
-            result = tailor.tailor(base, text)
-        except llm.Unavailable as exc:
-            logger.warning("AI tailoring failed (%s): %s", exc.kind, exc)
-            reason, ai_error = "ai_failed", exc.kind
+        reservation = _reserve_ai(db, "tailor", profile.id, AI_TAILORS_PER_DAY)
+        if reservation is None:
+            reason = "quota"
         else:
-            db.add(models.AIUsage(profile_id=profile.id, kind="tailor"))
+            try:
+                result = tailor.tailor(base, text)
+            except llm.Unavailable as exc:
+                _release_ai(db, reservation)
+                logger.warning("AI tailoring failed (%s): %s", exc.kind, exc)
+                reason, ai_error = "ai_failed", exc.kind
     if result is None:
         result = rank.deterministic(base, text)
 

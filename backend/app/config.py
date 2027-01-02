@@ -150,3 +150,8 @@ SITE_URL = os.getenv("SITE_URL", "http://localhost:5173").rstrip("/")
 # Shown on the privacy policy and terms for questions and deletion requests. Env only: never in the repo.
 CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "")
 USER_AGENT = f"JobMatchBD/1.0 (+{SITE_URL}/about)"
+
+# Per-IP request caps (app/main.py). 0 disables (tests). Expensive routes
+# (auth, AI import/tailor, job fetch) get the tighter cap.
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "600"))
+EXPENSIVE_RATE_LIMIT_PER_MINUTE = int(os.getenv("EXPENSIVE_RATE_LIMIT_PER_MINUTE", "60"))
