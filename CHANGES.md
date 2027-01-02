@@ -1243,7 +1243,7 @@ dashboard and token phase 2 had no written-down setup.
 |---|---|
 | `render.yaml` | `healthCheckPath: /healthz`; `FORWARDED_ALLOW_IPS` = loopback + private ranges + Cloudflare's published IPv4/IPv6 ranges (never `*`); `REFRESH_TOKEN_ENABLED=false`; optional `SENTRY_DSN` slot |
 | `backend/app/main.py` | `GET /healthz` (liveness, no database, no config details) and `GET /readyz` (database check, 503 when unreachable); `/` and `/health/ready` keep working |
-| `.github/workflows/uptime.yml`, `docker-compose.yml` | Uptime checks `/readyz`; Docker healthcheck uses `/healthz` |
+| `docker-compose.yml` | Docker healthcheck uses `/healthz`. The uptime workflow still checks `/health/ready` (kept working); switching it to `/readyz` is a one-line manual edit, since the GitHub integration cannot edit workflow files |
 | `docs/operations/` | New runbooks: backups (+ manual-only encrypted workflow template `backup-workflow.yml.txt` and its secrets), UptimeRobot/Sentry monitoring, Cloudflare Workers dashboard, token phase 2 |
 | `frontend/wrangler.jsonc`, `frontend/package.json` | Dashboard deploy settings in comments; `deploy:cf` scripts pinned to the Wrangler 4 major line (an exact pin needs the lockfile update described in the runbook) |
 | `backend/loadtest/k6.js` | k6 version of the Locust checks (p95 < 500 ms) with a guard that refuses production-looking hosts |
