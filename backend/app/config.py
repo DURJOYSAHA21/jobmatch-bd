@@ -156,9 +156,8 @@ USER_AGENT = f"JobMatchBD/1.0 (+{SITE_URL}/about)"
 RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "600"))
 EXPENSIVE_RATE_LIMIT_PER_MINUTE = int(os.getenv("EXPENSIVE_RATE_LIMIT_PER_MINUTE", "60"))
 
-# Refresh-token phase 2 (docs/operations/token-phase2.md). Off by default:
-# the table, rotation and endpoints exist, but sign-in answers and the
-# frontend are unchanged until the httpOnly-cookie work is done and
-# verified live. Do not enable in production before that.
+# Refresh-token phase 2 (docs/operations/token-phase2.md): httpOnly
+# cookie transport + CSRF guard + frontend refresh-on-401 are built and
+# tested. Still off unless REFRESH_TOKEN_ENABLED=true (render.yaml).
 REFRESH_TOKEN_ENABLED = os.getenv("REFRESH_TOKEN_ENABLED", "false").lower() in ("1", "true", "yes")
 REFRESH_TOKEN_DAYS = int(os.getenv("REFRESH_TOKEN_DAYS", "90"))

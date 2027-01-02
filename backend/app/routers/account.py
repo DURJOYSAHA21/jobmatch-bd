@@ -8,7 +8,7 @@ an email has an account, except sign-up, which has to say "taken".
 """
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app import models, schemas
@@ -26,6 +26,7 @@ from app.config import REFRESH_TOKEN_ENABLED, SITE_URL
 from app.database import SessionLocal, get_db
 from app.notifications.outbox import send_counted
 from app.passwords import hash_password, verify_password
+from app.refresh_cookie import set_refresh_cookie
 from app.security import new_login_token, new_refresh_token, token_opens_profile
 
 router = APIRouter(prefix="/auth", tags=["account"])
@@ -48,17 +49,19 @@ def _email_or_422(raw: str) -> str:
     return email
 
 
-def _logged_in(db: Session, profile: models.Profile, is_new: bool = False) -> schemas.GoogleLoginOut:
+def _logged_in(db: Session, profile: models.Profile, response: Response, is_new: bool = False) -> schemas.GoogleLoginOut:
     token = new_login_token(profile, db)
     # Phase 2 only (docs/operations/token-phase2.md): null while off.
     refresh_plain = new_refresh_token(profile, db) if REFRESH_TOKEN_ENABLED else None
     db.commit()
     db.refresh(profile)
+    if refresh_plain:
+        set_refresh_cookie(response, refresh_plain)
     return schemas.GoogleLoginOut(
         **schemas.ProfileOut.model_validate(profile).model_dump(),
         access_token=token,
         is_new=is_new,
-        refresh_token=refresh_plain,
+        refresh_token=None,  # cookie-only
     )
 
 
@@ -118,7 +121,7 @@ def signup(
 
 
 @router.post("/verify", response_model=schemas.GoogleLoginOut)
-def verify_email(payload: schemas.VerifyIn, db: Session = Depends(get_db)):
+def verify_email(payload: schemas.VerifyIn, response: Response, db: Session = Depends(get_db)):
     # The link proves the mailbox; the password proves it's the same person
     # who signed up, so nobody can sign up with your address and keep a way in.
     profile = consume_email_token(db, payload.token, "verify", password=payload.password)
@@ -131,7 +134,7 @@ def verify_email(payload: schemas.VerifyIn, db: Session = Depends(get_db)):
     profile.email_verified_at = datetime.utcnow()
     # The account is the way in from now on: retire the browser-only token.
     profile.access_token_hash = None
-    return _logged_in(db, profile, is_new=is_new)
+    return _logged_in(db, profile, response, is_new=is_new)
 
 
 def _sent_recently(db: Session, profile: models.Profile, purpose: str) -> bool:
@@ -159,7 +162,7 @@ def resend_verification(
 
 
 @router.post("/login", response_model=schemas.GoogleLoginOut)
-def login(payload: schemas.LoginIn, request: Request, db: Session = Depends(get_db)):
+def login(payload: schemas.LoginIn, request: Request, response: Response, db: Session = Depends(get_db)):
     email = normalize_email(payload.email)
     ip = request.client.host if request.client else ""
     if login_blocked(db, email, ip):
@@ -170,7 +173,7 @@ def login(payload: schemas.LoginIn, request: Request, db: Session = Depends(get_
         raise HTTPException(status_code=401, detail=WRONG_LOGIN)
     if profile.email_verified_at is None:
         raise HTTPException(status_code=403, detail="Confirm your email first: we sent you a link.")
-    return _logged_in(db, profile)
+    return _logged_in(db, profile, response)
 
 
 @router.post("/forgot-password")
@@ -196,7 +199,7 @@ def forgot_password(
 
 
 @router.post("/reset-password", response_model=schemas.GoogleLoginOut)
-def reset_password(payload: schemas.ResetPasswordIn, db: Session = Depends(get_db)):
+def reset_password(payload: schemas.ResetPasswordIn, response: Response, db: Session = Depends(get_db)):
     profile = consume_email_token(db, payload.token, "reset")
     if profile is None:
         raise HTTPException(status_code=400, detail="This link is invalid or has expired. Request a new one.")
@@ -205,4 +208,4 @@ def reset_password(payload: schemas.ResetPasswordIn, db: Session = Depends(get_d
     # Sign out everywhere: whoever knew the old password loses access.
     db.query(models.LoginToken).filter_by(profile_id=profile.id).delete()
     profile.access_token_hash = None
-    return _logged_in(db, profile)
+    return _logged_in(db, profile, response)

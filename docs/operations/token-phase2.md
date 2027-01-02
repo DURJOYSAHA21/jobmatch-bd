@@ -1,8 +1,8 @@
 # Token phase 2: short access token + rotating refresh token
 
-Status: **foundation built, feature deferred.** Current sign-in is
-unchanged. Do not set `REFRESH_TOKEN_ENABLED=true` in production until
-the deferred list below is done.
+Status: **cookie transport built and enabled in render.yaml** (this PR).
+Access token stays 30 days for this rollout step; shorten only after
+watching refresh 401s live (step 7 below).
 
 ## Today (phase 1)
 
