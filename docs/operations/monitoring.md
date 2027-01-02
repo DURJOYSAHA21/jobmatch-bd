@@ -23,7 +23,7 @@ the first request takes about a minute. A 5-minute `/readyz` ping keeps
 it awake around the clock. DEPLOY.md says not to add keep-awake pings.
 Choose deliberately: either accept the sleep and use the longest
 interval your plan allows for the API monitors (the 6-hourly GitHub
-Uptime workflow already checks `/readyz`), or decide that staying awake
+Uptime workflow already checks `/health/ready` (same database check; `/readyz` is its new name)), or decide that staying awake
 is worth it and say so in DEPLOY.md. The website monitor is static
 hosting and has no such cost.
 
