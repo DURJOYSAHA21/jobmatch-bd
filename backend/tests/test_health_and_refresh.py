@@ -85,8 +85,9 @@ def test_refresh_rotates_and_the_new_access_token_opens_the_profile(client, db, 
 
 def test_reusing_a_rotated_refresh_token_revokes_the_whole_family(client, db, refresh_on):
     _, plain = profile_with_refresh(client, db)
-    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain}).status_code == 200
-    rotated_cookie = client.cookies.get("jobmatch_refresh")
+    res = client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={"refresh_token": plain})
+    assert res.status_code == 200
+    rotated_cookie = res.headers["set-cookie"].split(";")[0].split("=",1)[1]
     assert rotated_cookie and rotated_cookie != plain
     # The old token showing up again means it was copied: kill the family.
     client.cookies.clear()
@@ -132,17 +133,22 @@ def test_login_issues_a_refresh_token_only_when_enabled(client, db, monkeypatch)
     on = client.post("/auth/login", json=body)
     assert on.status_code == 200, on.text
     assert on.json()["refresh_token"] is None  # cookie-only
-    assert "jobmatch_refresh=" in on.headers["set-cookie"]
-    # Browser flow: cookie jar + CSRF header, empty body.
-    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1"}, json={}).status_code == 200
+    cookie = on.headers["set-cookie"].split(";")[0]
+    assert cookie.startswith("jobmatch_refresh=")
+    # Browser flow: cookie + CSRF header, empty body. Send the Cookie
+    # header manually: the test client will not resend a Secure cookie
+    # over http://testserver.
+    assert client.post("/auth/refresh", headers={"X-Refresh-Request":"1", "Cookie": cookie}, json={}).status_code == 200
 
 
 def test_refresh_cookie_csrf_guard(client, db, refresh_on):
     _, plain = profile_with_refresh(client, db)
-    client.cookies.set("jobmatch_refresh", plain)
+    cookie = f"jobmatch_refresh={plain}"
     # No custom header (cross-site form) and bad origin are refused.
-    assert client.post("/auth/refresh", json={}).status_code == 403
+    assert client.post("/auth/refresh", headers={"Cookie": cookie}, json={}).status_code == 403
     assert client.post("/auth/refresh", headers={
-        "X-Refresh-Request": "1", "Origin": "https://evil.example"}, json={}).status_code == 403
+        "X-Refresh-Request": "1", "Cookie": cookie,
+        "Origin": "https://evil.example"}, json={}).status_code == 403
     assert client.post("/auth/refresh", headers={
-        "X-Refresh-Request": "1", "Origin": "https://jobmatch-bd.pages.dev"}, json={}).status_code == 200
+        "X-Refresh-Request": "1", "Cookie": cookie,
+        "Origin": "https://jobmatch-bd.pages.dev"}, json={}).status_code == 200
