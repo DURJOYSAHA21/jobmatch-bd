@@ -36,6 +36,11 @@ Two ways, both free:
 
 Don't add pings to keep the free service awake; the 6-hourly jobs and uptime check are the only scheduled calls.
 Backups: Neon keeps a short restore history only. Before risky changes, dump it with section 5's `pg_dump` command.
+The manual encrypted-backup workflow and restore drill are in `docs/operations/backup.md`;
+UptimeRobot/Sentry setup (mind the keep-awake warning) is in `docs/operations/monitoring.md`.
+Health: Render restarts on `/healthz` (liveness, no database); `/readyz` also checks Neon.
+`render.yaml` sets `FORWARDED_ALLOW_IPS` to private + Cloudflare ranges so per-IP limits see
+the real visitor IP; re-check Cloudflare's list (cloudflare.com/ips) when editing it.
 
 
 Everything runs at zero cost:
