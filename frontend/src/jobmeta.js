@@ -28,9 +28,11 @@ const SITES = [
 
 /** Only http(s) links may be rendered as hrefs; anything else becomes "". */
 export function safeHttpUrl(url) {
+  const trimmed = (url || "").trim();
   try {
-    const parsed = new URL((url || "").trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.href : "";
+    const parsed = new URL(trimmed);
+    // Return the original, not parsed.href: attribution links must stay unchanged.
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? trimmed : "";
   } catch {
     return "";
   }

@@ -25,16 +25,7 @@ def clear_cache() -> None:
 
 
 def market_insights(db: Session) -> dict:
-    # Only the columns the aggregation reads (not embeddings/descriptions of
-    # every row as full ORM objects).
-    jobs = (
-        db.query(
-            models.Job.id, models.Job.title, models.Job.description, models.Job.location,
-            models.Job.work_mode, models.Job.job_type, models.Job.min_years, models.Job.created_at,
-        )
-        .filter(open_jobs_filter())
-        .all()
-    )
+    jobs = db.query(models.Job).filter(open_jobs_filter()).all()
     key = (len(jobs), tuple(sorted((j.id, len(j.description or "")) for j in jobs)), utcnow().date())
     if _cache.get("key") != key:
         _cache["key"] = key

@@ -29,15 +29,6 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=CORS_ORIGINS,
-    allow_origin_regex=CORS_ORIGIN_REGEX,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
 _rate_hits: dict = defaultdict(deque)
 _rate_lock = threading.Lock()
 _EXPENSIVE = re.compile(r"^/(auth/|jobs/fetch$|cv/\d+/(import|tailor)$)")
@@ -65,6 +56,15 @@ async def rate_limit(request: Request, call_next):
             hits.append(now)
     return await call_next(request)
 
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=CORS_ORIGINS,
+    allow_origin_regex=CORS_ORIGIN_REGEX,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(auth.router)
 app.include_router(account.router)
